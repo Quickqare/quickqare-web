@@ -12,11 +12,6 @@
 # (connect-src). The only inline-friendly directive is style-src 'unsafe-inline'
 # (Tailwind/utility styles); there is no 'unsafe-inline'/'unsafe-eval' in
 # script-src, so injected inline scripts are blocked.
-#
-# MSG91 needs BOTH widget hosts in connect-src: control.msg91.com answers
-# /widget/sendOtpMobile with a 302 to otpwidget.msg91.com, and CSP is enforced
-# against redirect targets too, so omitting it blocks the redirect and no login
-# OTP is sent.
 /*
   X-Frame-Options: SAMEORIGIN
   X-Content-Type-Options: nosniff

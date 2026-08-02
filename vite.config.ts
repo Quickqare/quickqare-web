@@ -7,14 +7,10 @@ import react from "@vitejs/plugin-react";
 const RAZORPAY = ["https://checkout.razorpay.com", "https://*.razorpay.com"];
 
 // The browser calls MSG91's widget endpoints directly to send/verify the login
-// OTP — see src/services/msg91.ts.
-//
-// Both hosts are required. control.msg91.com answers /widget/sendOtpMobile with
-// a 302 to otpwidget.msg91.com (params carried in the query string), and CSP is
-// enforced against redirect *targets* as well as the initial URL — so listing
-// only control.msg91.com gets the redirect blocked, fetch rejects, and the OTP
-// is never sent. The native app has neither CSP nor CORS and follows the
-// redirect fine, which is why this only ever broke web.
+// OTP — see src/services/msg91.ts. Both hosts are required: control.msg91.com
+// answers with a 302 to otpwidget.msg91.com, and CSP is enforced on every
+// redirect hop, so omitting the second one blocks the redirect and every OTP
+// fails in the production build (dev is unaffected — this plugin is build-only).
 const MSG91 = ["https://control.msg91.com", "https://otpwidget.msg91.com"];
 
 /**
