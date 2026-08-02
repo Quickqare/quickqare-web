@@ -8,7 +8,14 @@ const RAZORPAY = ["https://checkout.razorpay.com", "https://*.razorpay.com"];
 
 // The browser calls MSG91's widget endpoints directly to send/verify the login
 // OTP — see src/services/msg91.ts.
-const MSG91 = "https://control.msg91.com";
+//
+// Both hosts are required. control.msg91.com answers /widget/sendOtpMobile with
+// a 302 to otpwidget.msg91.com (params carried in the query string), and CSP is
+// enforced against redirect *targets* as well as the initial URL — so listing
+// only control.msg91.com gets the redirect blocked, fetch rejects, and the OTP
+// is never sent. The native app has neither CSP nor CORS and follows the
+// redirect fine, which is why this only ever broke web.
+const MSG91 = ["https://control.msg91.com", "https://otpwidget.msg91.com"];
 
 /**
  * Content-Security-Policy for the production build.
@@ -38,7 +45,7 @@ function cspPlugin(apiBaseUrl: string): Plugin {
     /* relative base — same-origin */
   }
 
-  const connectSrc = ["'self'", MSG91, ...RAZORPAY];
+  const connectSrc = ["'self'", ...MSG91, ...RAZORPAY];
   if (apiOrigin) {
     connectSrc.push(apiOrigin, apiOrigin.replace(/^http/, "ws"));
   }

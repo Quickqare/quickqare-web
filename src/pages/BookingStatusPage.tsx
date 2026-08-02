@@ -27,7 +27,7 @@ type Booking = {
   totalAmount: number;
   partner?: { _id: string; name: string; phone: string; rating?: number; selfieUrl?: string; selfieVerificationStatus?: string } | null;
   estimateStatus?: "none" | "pending" | "approved" | "rejected";
-  estimateItems?: { name: string; price: number; quantity: number }[];
+  estimateItems?: { name: string; price: number; quantity: number; unit?: string; lineTotal?: number }[];
   estimateTotal?: number;
   estimatePayment?: { status?: "NONE" | "PENDING" | "PAID" | "FAILED" };
   etaMinutes?: number;
@@ -73,6 +73,17 @@ function fmtTime(t: string) {
   if (!t) return "";
   const [h, m] = t.split(":").map(Number);
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+}
+
+// "× 2.13 metre" for an estimate line. Measured goods (metre/foot/kg) are
+// billed fractionally, so a `quantity > 1` test would have hidden a 0.5-metre
+// line entirely; anything with a unit states it, so the customer can check the
+// arithmetic. Pre-unit estimates keep their original bare-count display.
+function estimateQtyLabel(item: { quantity?: number; unit?: string }): string {
+  const qty = Number(item.quantity);
+  if (!Number.isFinite(qty) || qty <= 0) return "";
+  if (qty === 1 && !item.unit) return "";
+  return ` × ${qty}${item.unit ? ` ${item.unit}` : ""}`;
 }
 
 export default function BookingStatusPage() {
@@ -709,8 +720,13 @@ export default function BookingStatusPage() {
             <div className="space-y-2 mb-4">
               {booking.estimateItems.map((item, i) => (
                 <div key={i} className="flex justify-between text-sm">
-                  <span className="text-ink">{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ""}</span>
-                  <span className="font-semibold text-ink">₹{(item.price * (item.quantity || 1)).toLocaleString("en-IN")}</span>
+                  <span className="text-ink">{item.name}{estimateQtyLabel(item)}</span>
+                  {/* Prefer the server-frozen lineTotal — recomputing price ×
+                      quantity in float can show 798.7500000000001 for a
+                      fractional quantity. Fall back for pre-lineTotal rows. */}
+                  <span className="font-semibold text-ink">
+                    ₹{(item.lineTotal ?? item.price * (item.quantity || 1)).toLocaleString("en-IN")}
+                  </span>
                 </div>
               ))}
               <div className="flex justify-between font-bold text-ink border-t border-border pt-2 mt-2">
