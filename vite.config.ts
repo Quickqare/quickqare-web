@@ -6,12 +6,11 @@ import react from "@vitejs/plugin-react";
 // api.razorpay.com. Payments break if these aren't allow-listed.
 const RAZORPAY = ["https://checkout.razorpay.com", "https://*.razorpay.com"];
 
-// The browser calls MSG91's widget endpoints directly to send/verify the login
-// OTP — see src/services/msg91.ts. Both hosts are required: control.msg91.com
-// answers with a 302 to otpwidget.msg91.com, and CSP is enforced on every
-// redirect hop, so omitting the second one blocks the redirect and every OTP
-// fails in the production build (dev is unaffected — this plugin is build-only).
-const MSG91 = ["https://control.msg91.com", "https://otpwidget.msg91.com"];
+// No MSG91 host is allow-listed on purpose: login OTP goes through our own API
+// (/api/auth/send-otp, /api/auth/verify-otp), not from the browser to MSG91.
+// Calling MSG91 directly cannot work from a page — its endpoint answers with a
+// cross-origin 302, and a preflighted request may not follow one. See
+// src/contexts/AuthContext.tsx.
 
 /**
  * Content-Security-Policy for the production build.
@@ -41,7 +40,7 @@ function cspPlugin(apiBaseUrl: string): Plugin {
     /* relative base — same-origin */
   }
 
-  const connectSrc = ["'self'", ...MSG91, ...RAZORPAY];
+  const connectSrc = ["'self'", ...RAZORPAY];
   if (apiOrigin) {
     connectSrc.push(apiOrigin, apiOrigin.replace(/^http/, "ws"));
   }

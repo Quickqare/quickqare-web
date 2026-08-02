@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import client from "../api/client";
-import { resendWebOtp, sendWebOtp, verifyWebOtp } from "../services/msg91";
 
 type User = { _id: string; name: string; phone: string; email?: string; gender?: string };
 
@@ -41,31 +40,35 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     })();
   }, [refreshUser]);
 
+  // OTP goes through our own API, never to MSG91 from the browser. MSG91's
+  // widget endpoint answers with a cross-origin 302, and the Fetch spec forbids
+  // a preflighted request (ours is preflighted by Content-Type: application/json)
+  // from following one — the browser aborts it as "Failed to fetch" no matter
+  // what CSP says. Server-side there is no preflight, no redirect restriction
+  // and no CORS, and the MSG91 auth key stays out of the JS bundle.
   const sendOtp = async (phone: string) => {
     try {
-      await sendWebOtp(phone);
-      return { success: true, message: "" };
+      const res = await client.post("/api/auth/send-otp", { phone });
+      if (res.data?.success) return { success: true, message: "" };
+      return { success: false, message: res.data?.message ?? "Failed to send OTP" };
     } catch (e: any) {
-      return { success: false, message: e?.message ?? "Failed to send OTP" };
+      return { success: false, message: e.response?.data?.message ?? e?.message ?? "Failed to send OTP" };
     }
   };
 
+  // There is no separate resend endpoint — re-sending is just another send. The
+  // API rate-limits to one OTP per 60s per phone, which is what LoginModal's
+  // resend cooldown is matched to.
   const resendOtp = async (phone: string) => {
-    try {
-      await resendWebOtp(phone);
-      return { success: true, message: "" };
-    } catch (e: any) {
-      return { success: false, message: e?.message ?? "Failed to resend OTP" };
-    }
+    const res = await sendOtp(phone);
+    return res.success ? res : { ...res, message: res.message || "Failed to resend OTP" };
   };
 
   const verifyOtp = async (phone: string, otp: string) => {
     try {
-      // 1) Verify the OTP with the MSG91 widget to obtain a verified access token.
-      const accessToken = await verifyWebOtp(otp);
-      // 2) Exchange it server-side for the session — the API replies with the
-      //    user and sets the httpOnly auth cookie (no token reaches JS).
-      const res = await client.post("/api/auth/msg91/exchange", { phone, accessToken });
+      // One call: the API verifies the OTP with MSG91, then replies with the user
+      // and sets the httpOnly auth cookie (no token reaches JS).
+      const res = await client.post("/api/auth/verify-otp", { phone, otp });
       if (res.data?.success) {
         const u = res.data.user;
         setUser(u);
