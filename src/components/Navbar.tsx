@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { useCart } from "../contexts/CartContext";
 
 type Props = { onLoginClick: () => void };
 
@@ -9,9 +10,10 @@ export default function Navbar({ onLoginClick }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { items } = useCart();
 
   const handleCart = () => {
-    if (user) navigate("/bookings");
+    if (user) navigate("/cart");
     else onLoginClick();
   };
 
@@ -37,7 +39,7 @@ export default function Navbar({ onLoginClick }: Props) {
         {/* Cart icon — desktop */}
         <button
           onClick={handleCart}
-          aria-label="My bookings"
+          aria-label="Cart"
           className="hidden md:flex items-center justify-center w-9 h-9 rounded-xl text-white/70 hover:text-white hover:bg-white/10 transition"
         >
           <svg className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
@@ -103,7 +105,7 @@ export default function Navbar({ onLoginClick }: Props) {
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-9H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
             </svg>
-            My Bookings
+            Cart{items.length > 0 ? ` (${items.length})` : ""}
           </button>
 
           {user ? (

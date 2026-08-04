@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import BookingModal, { CartItem, MAX_MEHENDI_HANDS } from "../components/BookingModal";
+import { useCart } from "../contexts/CartContext";
+import type { CartItem } from "../components/BookingModal";
+import { MAX_MEHENDI_HANDS } from "../components/BookingModal";
 import CakeCustomizerModal from "../components/CakeCustomizerModal";
 import PhotoCarousel from "../components/PhotoCarousel";
 import {
@@ -18,13 +20,24 @@ import {
 const normalizeSvcName = (name: string): string =>
   name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
+const MAX_AC_SERVICE_QUANTITY = 9;
+const MAX_AC_GAS_REFILL_QUANTITY = 3;
+const MAX_AC_NESTED_QUANTITY = 10;
+
+const getAcQuantityCap = (name: string, nested = false): number => {
+  if (nested) return MAX_AC_NESTED_QUANTITY;
+  return normalizeSvcName(name).includes("gas refill")
+    ? MAX_AC_GAS_REFILL_QUANTITY
+    : MAX_AC_SERVICE_QUANTITY;
+};
+
 export default function CategoryPage({ onLoginClick }: { onLoginClick: () => void }) {
   const { catSlug: slug = "" } = useParams<{ catSlug: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { items, addItem, updateQuantity } = useCart();
   const { services, categories, loading } = useServices();
 
-  const [bookingCart, setBookingCart] = useState<CartItem[] | null>(null);
   const [acPicker, setAcPicker] = useState<{ base: Service; variants: Service[] } | null>(null);
   const [cakePicker, setCakePicker] = useState<Service | null>(null);
   const [searchParams] = useSearchParams();
@@ -43,6 +56,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
 
   const category = categories.find((c) => toUrlSlug(c) === slug) ?? null;
   const isMehendiCat = /mehend|mehndi/i.test(category?.name || category?.slug || "");
+  const isAcCat = /(^|\s)ac(\s|$)|air conditioner/i.test(category?.name || category?.slug || "");
 
   // Mehendi: hand designs first, leg/feet add-ons last (each cheapest-first).
   const mehendiRank = (name: string): number =>
@@ -108,7 +122,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
   const proceedToBook = (svc: Service) => {
     if (!user) { onLoginClick(); return; }
     setAcPicker(null);
-    setBookingCart([{
+    addItem({
       cartKey: svc._id,
       serviceId: svc._id,
       name: svc.name,
@@ -118,7 +132,29 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
       // the booking modal show a "number of hands" stepper with live pricing.
       pricingKey: getMehendiPricingKey(svc.name),
       category: catName(svc.category),
-    }]);
+    });
+    navigate("/cart");
+  };
+
+  const acQuantity = (svc: Service): number =>
+    items.find((item) => item.cartKey === svc._id)?.quantity ?? 0;
+
+  const addAcItem = (svc: Service, nested = false) => {
+    if (!user) { onLoginClick(); return; }
+    const quantity = acQuantity(svc);
+    if (quantity >= getAcQuantityCap(svc.name, nested)) return;
+    addItem({
+      cartKey: svc._id,
+      serviceId: svc._id,
+      name: svc.name,
+      price: svc.price,
+      quantity: 1,
+      category: catName(svc.category),
+    });
+  };
+
+  const removeAcItem = (svc: Service) => {
+    updateQuantity(svc._id, Math.max(acQuantity(svc) - 1, 0));
   };
 
   const handleBookClick = (svc: Service) => {
@@ -233,7 +269,9 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
 
   const proceedMehendiCheckout = () => {
     if (!user) { onLoginClick(); return; }
-    setBookingCart(mehendiCart);
+    mehendiCart.forEach(addItem);
+    setMehendiCart([]);
+    navigate("/cart");
   };
 
   if (loading) {
@@ -424,6 +462,16 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
                               Add
                             </button>
                           )
+                        ) : isAcCat && variants.length === 0 ? (
+                          acQuantity(svc) > 0 ? (
+                            <div className="flex items-center border border-primary rounded-lg overflow-hidden shrink-0">
+                              <button type="button" onClick={() => removeAcItem(svc)} className="w-7 h-7 flex items-center justify-center text-primary font-bold text-base hover:bg-primary/10 transition">−</button>
+                              <span className="px-1.5 min-w-[1.75rem] text-center text-xs font-bold text-ink">{acQuantity(svc)}</span>
+                              <button type="button" onClick={() => addAcItem(svc)} disabled={acQuantity(svc) >= getAcQuantityCap(svc.name)} className="w-7 h-7 flex items-center justify-center text-primary font-bold text-base hover:bg-primary/10 transition disabled:opacity-30">+</button>
+                            </div>
+                          ) : (
+                            <button onClick={() => addAcItem(svc)} className="btn-primary text-xs px-3 py-1.5">Add</button>
+                          )
                         ) : (
                           <button
                             onClick={() => handleBookClick(svc)}
@@ -551,12 +599,15 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
                         {v.duration && <span className="text-muted font-normal"> · {v.duration} min</span>}
                       </p>
                     </div>
-                    <button
-                      onClick={() => proceedToBook(v)}
-                      className="shrink-0 self-center text-xs font-bold text-primary border border-primary rounded-lg px-4 py-2 hover:bg-primary hover:text-white transition"
-                    >
-                      Book
-                    </button>
+                    {acQuantity(v) > 0 ? (
+                      <div className="flex items-center border border-primary rounded-lg overflow-hidden shrink-0 self-center">
+                        <button type="button" onClick={() => removeAcItem(v)} className="w-7 h-8 flex items-center justify-center text-primary font-bold text-base hover:bg-primary/10 transition">−</button>
+                        <span className="px-1.5 min-w-[1.75rem] text-center text-xs font-bold text-ink">{acQuantity(v)}</span>
+                        <button type="button" onClick={() => addAcItem(v, true)} disabled={acQuantity(v) >= getAcQuantityCap(v.name, true)} className="w-7 h-8 flex items-center justify-center text-primary font-bold text-base hover:bg-primary/10 transition disabled:opacity-30">+</button>
+                      </div>
+                    ) : (
+                      <button onClick={() => addAcItem(v, true)} className="shrink-0 self-center text-xs font-bold text-primary border border-primary rounded-lg px-4 py-2 hover:bg-primary hover:text-white transition">Add</button>
+                    )}
                   </div>
                 );
               })}
@@ -565,29 +616,18 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
         </div>
       )}
 
-      {/* Booking modal */}
       {cakePicker && (
         <CakeCustomizerModal
           cake={cakePicker}
           onClose={() => setCakePicker(null)}
           onContinue={(item) => {
             setCakePicker(null);
-            setBookingCart([item]);
+            addItem(item);
+            navigate("/cart");
           }}
         />
       )}
 
-      {bookingCart && (
-        <BookingModal
-          cart={bookingCart}
-          onClose={() => setBookingCart(null)}
-          onSuccess={(bookingId) => {
-            setBookingCart(null);
-            setMehendiCart([]);
-            navigate(`/bookings/${bookingId}`);
-          }}
-        />
-      )}
     </>
   );
 }
