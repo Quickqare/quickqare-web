@@ -2,13 +2,16 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import BookingModal from "../components/BookingModal";
 import { useCart } from "../contexts/CartContext";
-import { getCartItemTotal } from "../utils/mehendiPricing";
+import { getCartItemTotal, getMehendiPricingKey } from "../utils/mehendiPricing";
 
 const acQuantityCap = (name: string): number => {
   if (/gas refill/i.test(name)) return 3;
   if (/split ac|window ac|less no cooling|power issue|unwanted noise|water leakage/i.test(name)) return 10;
   return 9;
 };
+
+const isMehendiHandsItem = (item: { name: string; pricingKey?: string | null }): boolean =>
+  Boolean(item.pricingKey ?? getMehendiPricingKey(item.name));
 
 export default function CartPage() {
   const { items, removeItem, updateQuantity, clear } = useCart();
@@ -38,7 +41,11 @@ export default function CartPage() {
             <div key={item.cartKey} className="flex items-center justify-between gap-4 border border-border rounded-xl p-4 bg-white">
               <div>
                 <p className="font-semibold text-ink">{item.name}</p>
-                <p className="text-sm text-muted mt-1">Qty {item.quantity}</p>
+                <p className="text-sm text-muted mt-1">
+                  {isMehendiHandsItem(item)
+                    ? `${item.quantity} hand${item.quantity > 1 ? "s" : ""}`
+                    : `Qty ${item.quantity}`}
+                </p>
               </div>
               <div className="text-right shrink-0">
                 <p className="font-bold text-ink">₹{getCartItemTotal(item, items).toLocaleString("en-IN")}</p>
