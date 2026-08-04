@@ -266,6 +266,9 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
   const mehendiCartItemCount = mehendiCart.reduce((sum, item) => sum + item.quantity, 0);
   const mehendiCartTotal = mehendiCart.reduce((sum, item) => sum + getCartItemTotal(item, mehendiCart), 0);
   const mehendiCartOriginal = mehendiCart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const acCartItems = items.filter((item) => /(^|\s)ac(\s|$)|air conditioner/i.test(String(item.category || "")));
+  const acCartItemCount = acCartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const acCartTotal = acCartItems.reduce((sum, item) => sum + getCartItemTotal(item, items), 0);
 
   const proceedMehendiCheckout = () => {
     if (!user) { onLoginClick(); return; }
@@ -296,7 +299,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
   return (
     <>
       <div className="bg-bg min-h-screen">
-        <div className={`max-w-6xl mx-auto px-4 py-6 ${isMehendiCat && mehendiCartItemCount > 0 ? "pb-24" : ""}`}>
+        <div className={`max-w-6xl mx-auto px-4 py-6 ${(isMehendiCat && mehendiCartItemCount > 0) || (isAcCat && acCartItemCount > 0) ? "pb-24" : ""}`}>
 
           {/* Back link */}
           <Link
@@ -519,6 +522,22 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
               </p>
             </div>
             <button onClick={proceedMehendiCheckout} className="btn-primary text-sm px-5 py-2.5 shrink-0">
+              View Cart
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isAcCat && acCartItemCount > 0 && (
+        <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+          <div className="bg-white border border-border rounded-2xl shadow-xl px-5 py-3.5 flex items-center gap-4 w-full max-w-md">
+            <div className="flex-1 min-w-0">
+              <span className="font-extrabold text-ink">₹{acCartTotal.toLocaleString("en-IN")}</span>
+              <p className="text-[11px] text-muted mt-0.5">
+                {acCartItemCount} item{acCartItemCount > 1 ? "s" : ""} added
+              </p>
+            </div>
+            <button onClick={() => navigate("/cart")} className="btn-primary text-sm px-5 py-2.5 shrink-0">
               View Cart
             </button>
           </div>

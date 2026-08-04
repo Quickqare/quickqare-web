@@ -11,6 +11,7 @@ export default function Navbar({ onLoginClick }: Props) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const { items } = useCart();
+  const cartCount = items.reduce((sum, item) => sum + Math.max(item.quantity, 0), 0);
 
   const handleCart = () => {
     if (user) navigate("/cart");
@@ -39,12 +40,17 @@ export default function Navbar({ onLoginClick }: Props) {
         {/* Cart icon — desktop */}
         <button
           onClick={handleCart}
-          aria-label="Cart"
-          className="hidden md:flex items-center justify-center w-9 h-9 rounded-xl text-white/70 hover:text-white hover:bg-white/10 transition"
+          aria-label={`Cart${cartCount > 0 ? ` (${cartCount} items)` : ""}`}
+          className="hidden md:flex relative items-center justify-center w-9 h-9 rounded-xl text-white/70 hover:text-white hover:bg-white/10 transition"
         >
           <svg className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-9H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
           </svg>
+          {cartCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-primary text-white text-[9px] font-bold leading-4 text-center">
+              {cartCount > 99 ? "99+" : cartCount}
+            </span>
+          )}
         </button>
 
         {/* Auth */}
@@ -71,17 +77,29 @@ export default function Navbar({ onLoginClick }: Props) {
           )}
         </div>
 
-        {/* Mobile hamburger */}
-        <button
-          className="md:hidden p-2 text-white/70 hover:text-white"
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            {menuOpen
-              ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
-              : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16"/>}
-          </svg>
-        </button>
+        {/* Mobile actions */}
+        <div className="md:hidden flex items-center gap-1">
+          <button
+            onClick={handleCart}
+            aria-label={`Cart${cartCount > 0 ? ` (${cartCount} items)` : ""}`}
+            className="relative p-2 text-white/70 hover:text-white"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-9H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+            </svg>
+            {cartCount > 0 && <span className="absolute top-0 right-0 min-w-4 h-4 px-1 rounded-full bg-primary text-white text-[9px] font-bold leading-4 text-center">{cartCount > 99 ? "99+" : cartCount}</span>}
+          </button>
+          <button
+            className="p-2 text-white/70 hover:text-white"
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              {menuOpen
+                ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
+                : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16"/>}
+            </svg>
+          </button>
+        </div>
       </div>
 
       {/* Mobile drawer */}
@@ -105,7 +123,7 @@ export default function Navbar({ onLoginClick }: Props) {
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-9H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
             </svg>
-            Cart{items.length > 0 ? ` (${items.length})` : ""}
+            Cart{cartCount > 0 ? ` (${cartCount})` : ""}
           </button>
 
           {user ? (
