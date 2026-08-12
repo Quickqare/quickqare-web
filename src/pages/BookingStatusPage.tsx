@@ -383,14 +383,14 @@ export default function BookingStatusPage() {
       {/* Header card */}
       <div className="card p-5 mb-4">
         <div className="flex items-start justify-between gap-3 mb-3">
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="font-bold text-ink text-lg leading-tight">{serviceName}</h1>
             <p className="text-sm text-muted mt-0.5">
               {fmtDate(booking.scheduledDate)} · {fmtTime(booking.scheduledTime)}
             </p>
-            {booking.address && <p className="text-sm text-muted mt-0.5 truncate">{booking.address}</p>}
+            {booking.address && <p className="text-sm text-muted mt-0.5 break-words">{booking.address}</p>}
           </div>
-          <span className="font-bold text-primary shrink-0">₹{booking.totalAmount?.toLocaleString("en-IN")}</span>
+          <span className="font-bold text-primary shrink-0 text-right whitespace-nowrap">₹{booking.totalAmount?.toLocaleString("en-IN")}</span>
         </div>
 
         {/* ETA */}
