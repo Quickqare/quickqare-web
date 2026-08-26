@@ -16,6 +16,7 @@ import LoginModal from "./components/LoginModal";
 import RatingModal from "./components/RatingModal";
 import CategoryPage from "./pages/CategoryPage";
 import CartPage from "./pages/CartPage";
+import BeautyWomenPreviewPage from "./pages/BeautyWomenPreviewPage";
 import client from "./api/client";
 
 // Gate for authenticated routes. A logged-out visitor who reaches one — e.g.
@@ -87,6 +88,7 @@ function AppInner() {
       <div className="pt-14">
         <Routes>
           <Route path="/" element={<HomePage onLoginClick={() => setShowLogin(true)} />} />
+          <Route path="/beauty-for-women" element={<BeautyWomenPreviewPage onLoginClick={() => setShowLogin(true)} />} />
           <Route path="/category/:catSlug" element={<CategoryPage onLoginClick={() => setShowLogin(true)} />} />
           <Route path="/cart" element={requireAuth(<CartPage />)} />
           <Route path="/bookings" element={requireAuth(<MyBookingsPage />)} />

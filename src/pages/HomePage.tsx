@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import client from "../api/client";
 import { useAppConfig } from "../hooks/useAppConfig";
@@ -750,7 +750,7 @@ export default function HomePage({ onLoginClick }: Props) {
                 </div>
               ))}
             </div>
-          ) : filteredCategories.length === 0 && serviceResults.length === 0 ? (
+          ) : search && filteredCategories.length === 0 && serviceResults.length === 0 ? (
             <div className="text-center py-16 text-muted">
               <p className="text-4xl mb-3">🔍</p>
               <p className="font-semibold text-ink">No results for "{search}"</p>
@@ -798,12 +798,29 @@ export default function HomePage({ onLoginClick }: Props) {
               </div>
             )}
 
-            {filteredCategories.length > 0 && (
+            {(filteredCategories.length > 0 || !search) && (
               <>
               {search && serviceResults.length > 0 && (
                 <p className="text-[11px] font-bold text-muted uppercase tracking-widest mb-2.5">Categories</p>
               )}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              {!search && (
+                <Link
+                  to="/beauty-for-women"
+                  className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 text-left group"
+                >
+                  <div className="relative w-full aspect-[4/3] overflow-hidden bg-gradient-to-br from-[#b8eee7] via-[#8fd9d0] to-[#4daba8]">
+                    <div className="absolute inset-0 opacity-35" style={{ backgroundImage: "linear-gradient(135deg, transparent 35%, rgba(255,255,255,.55) 35%, rgba(255,255,255,.55) 37%, transparent 37%), linear-gradient(45deg, transparent 60%, rgba(255,255,255,.35) 60%, rgba(255,255,255,.35) 62%, transparent 62%)" }} />
+                    <div className="absolute inset-0 flex items-center justify-center text-[74px] text-white/75 drop-shadow-sm transition-transform duration-500 group-hover:scale-110">♡</div>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
+                    <div className="absolute top-2 right-2 text-primary text-[9px] font-bold tracking-wide uppercase drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">New</div>
+                    <div className="absolute bottom-2 left-2.5 right-2.5">
+                      <p className="text-white font-extrabold text-[13px] tracking-tight leading-tight drop-shadow-sm">Beauty for Women</p>
+                      <p className="text-white/70 text-[10px] mt-0.5">Salon, hair, makeup & styling</p>
+                    </div>
+                  </div>
+                </Link>
+              )}
               {filteredCategories.map((cat, index) => (
                 <button
                   key={cat.id}
