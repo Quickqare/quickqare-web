@@ -54,6 +54,13 @@ const CakeIcon = ({ size = 28, color = "#0A0A0A" }: { size?: number; color?: str
   </svg>
 );
 
+export const WomenSalonIcon = ({ size = 28, color = "#0A0A0A" }: { size?: number; color?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 28 28" fill="none">
+    <path d="M14 3.5c-3.2 0-5.7 2.6-5.7 5.8 0 2.1 1.1 4 2.8 5.1-2.7 1.1-4.6 3.8-4.6 7h15c0-3.2-1.9-5.9-4.6-7 1.7-1.1 2.8-3 2.8-5.1 0-3.2-2.5-5.8-5.7-5.8Z" stroke={color} strokeWidth="1.7" strokeLinejoin="round"/>
+    <path d="M5 5.5 3.5 4M23 5.5 24.5 4M4 11H2M24 11h2" stroke={color} strokeWidth="1.5" strokeLinecap="round" opacity=".65"/>
+  </svg>
+);
+
 const SLUG_ICONS: Record<string, React.FC<{ size?: number; color?: string }>> = {
   ac:          AcIcon,
   plumbing:    PlumbingIcon,
@@ -62,6 +69,8 @@ const SLUG_ICONS: Record<string, React.FC<{ size?: number; color?: string }>> = 
   electrician: ElectricianIcon,
   celebration: CakeIcon,
   cake:        CakeIcon,
+  "beauty-for-women": WomenSalonIcon,
+  "womens-salon-self-care": WomenSalonIcon,
 };
 
 export function getCatIcon(slug: string): React.FC<{ size?: number; color?: string }> {

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import client from "../api/client";
 import { useAppConfig } from "../hooks/useAppConfig";
-import { CategoryIcon, catConfigKey } from "../components/CategoryIcon";
+import { CategoryIcon, catConfigKey, WomenSalonIcon } from "../components/CategoryIcon";
 import { GroupedCategory, Service, toUrlSlug, useServices } from "../lib/catalog";
 import { SavedLocation, getSavedLocation, persistLocation, geocodePosition, getSavedLocationLabel } from "../lib/location";
 import { safeExternalUrl } from "../lib/safeUrl";
@@ -301,6 +301,14 @@ export default function HomePage({ onLoginClick }: Props) {
 
   // Filter categories by search
   const q = search.toLowerCase();
+  // Beauty is presented as one bundled landing page on Home. Its underlying
+  // catalog categories remain available inside /beauty-for-women, but should
+  // not appear as duplicate cards alongside the bundle.
+  const isBeautyCategory = (category: GroupedCategory) => {
+    const name = category.name.toLowerCase();
+    return name === "salon for women" || name === "hair studio for women" ||
+      name === "makeup saree styling" || name === "makeup, saree & styling";
+  };
   const filteredCategories: GroupedCategory[] = q
     ? categories.filter(
         (c) =>
@@ -311,7 +319,7 @@ export default function HomePage({ onLoginClick }: Props) {
               (s.description ?? "").toLowerCase().includes(q)
           )
       )
-    : categories;
+    : categories.filter((category) => !isBeautyCategory(category));
 
   // Individual services matching the search — surfaced as direct results so a
   // query like "ac" shows "AC repair", "No cooling", "Window AC", etc., not
@@ -340,6 +348,7 @@ export default function HomePage({ onLoginClick }: Props) {
   const topServices: { svc: Service; cat: GroupedCategory }[] = search
     ? []
     : categories
+        .filter((cat) => !isBeautyCategory(cat))
         .flatMap((cat) => cat.services.map((svc) => ({ svc, cat })))
         .filter(({ svc }) => svc.isHighlighted && svc.isActive !== false)
         .sort(
@@ -811,11 +820,11 @@ export default function HomePage({ onLoginClick }: Props) {
                 >
                   <div className="relative w-full aspect-[4/3] overflow-hidden bg-gradient-to-br from-[#b8eee7] via-[#8fd9d0] to-[#4daba8]">
                     <div className="absolute inset-0 opacity-35" style={{ backgroundImage: "linear-gradient(135deg, transparent 35%, rgba(255,255,255,.55) 35%, rgba(255,255,255,.55) 37%, transparent 37%), linear-gradient(45deg, transparent 60%, rgba(255,255,255,.35) 60%, rgba(255,255,255,.35) 62%, transparent 62%)" }} />
-                    <div className="absolute inset-0 flex items-center justify-center text-[74px] text-white/75 drop-shadow-sm transition-transform duration-500 group-hover:scale-110">♡</div>
+                    <div className="absolute inset-0 flex items-center justify-center text-white/75 drop-shadow-sm transition-transform duration-500 group-hover:scale-110"><WomenSalonIcon size={76} color="currentColor" /></div>
                     <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
                     <div className="absolute top-2 right-2 text-primary text-[9px] font-bold tracking-wide uppercase drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">New</div>
                     <div className="absolute bottom-2 left-2.5 right-2.5">
-                      <p className="text-white font-extrabold text-[13px] tracking-tight leading-tight drop-shadow-sm">Beauty for Women</p>
+                      <p className="text-white font-extrabold text-[13px] tracking-tight leading-tight drop-shadow-sm">Women’s Salon &amp; Self-Care</p>
                       <p className="text-white/70 text-[10px] mt-0.5">Salon, hair, makeup & styling</p>
                     </div>
                   </div>

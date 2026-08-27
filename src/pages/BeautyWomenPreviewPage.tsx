@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "../contexts/CartContext";
 import type { CartItem } from "../components/BookingModal";
-import { CategoryIcon } from "../components/CategoryIcon";
+import { CategoryIcon, WomenSalonIcon } from "../components/CategoryIcon";
 import { catName, catSlug, subCatName, type Service, useServices } from "../lib/catalog";
 
 type Props = { onLoginClick: () => void };
@@ -113,10 +113,10 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
       <div className="max-w-6xl mx-auto px-4 py-6">
         <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink mb-4 transition">← All Categories</Link>
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-12 h-12 rounded-2xl bg-white shadow-sm border border-border flex items-center justify-center shrink-0 text-2xl text-primary">♡</div>
+          <div className="w-12 h-12 rounded-2xl bg-white shadow-sm border border-border flex items-center justify-center shrink-0 text-primary"><WomenSalonIcon size={28} color="currentColor" /></div>
           <div>
             <p className="text-[11px] font-bold text-primary uppercase tracking-widest">QuickQare beauty</p>
-            <h1 className="text-2xl font-extrabold text-ink tracking-tight leading-tight">Beauty for women</h1>
+            <h1 className="text-2xl font-extrabold text-ink tracking-tight leading-tight">Women’s Salon &amp; Self-Care</h1>
             <p className="text-xs text-muted">Admin-managed salon, hair, makeup, saree and styling services</p>
           </div>
         </div>
@@ -128,7 +128,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
           <div className="bg-white rounded-2xl border border-border p-8 text-center shadow-sm">
             <p className="text-3xl mb-3">✦</p>
             <p className="font-bold text-ink">Beauty services are not configured yet.</p>
-            <p className="mt-1 text-xs text-muted">An admin can create or seed the Beauty for Women categories and services.</p>
+            <p className="mt-1 text-xs text-muted">An admin can create or seed the women’s salon and self-care categories and services.</p>
           </div>
         ) : (
           <div className="space-y-10">
