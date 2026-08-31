@@ -29,6 +29,130 @@ const optionGroupName = (service: Service): string =>
   subCatName(service.subCategory).replace(/\s+options$/i, "").trim() || service.name;
 
 const isWaxingService = (service: Service): boolean => /wax/i.test(`${service.name} ${subCatName(service.subCategory)}`);
+const isFaceWaxingService = (service: Service): boolean =>
+  /(?:face|facial).*wax|wax.*(?:face|facial)/i.test(`${service.name} ${subCatName(service.subCategory)}`) ||
+  /upper\s*-?\s*lip|sidelock|jawline|forehead|chin|full\s*face/i.test(service.name) && /wax/i.test(subCatName(service.subCategory));
+
+const beautyGroupName = (service: Service): string => {
+  const group = optionGroupName(service);
+  return isFaceWaxingService(service) && /^waxing$/i.test(group) ? "Face waxing" : group;
+};
+
+const FACE_WAX_AREAS = [
+  { key: "upper-lip", label: "Upper lip", note: "A neat, precise finish around the upper-lip area." },
+  { key: "chin", label: "Chin", note: "Targeted removal for a clean, even-looking chin area." },
+  { key: "forehead", label: "Forehead", note: "Gentle waxing to tidy fine hair across the forehead." },
+  { key: "sidelocks", label: "Sidelocks", note: "Cleans up the hairline at the sides of the face." },
+  { key: "jawline", label: "Jawline", note: "A defined, smooth finish along the jawline." },
+  { key: "neck", label: "Neck", note: "Careful removal across the front of the neck." },
+  { key: "full-face", label: "Full face", note: "A complete face waxing session covering the listed areas." },
+] as const;
+
+const faceWaxAreaKey = (name: string): string | null => {
+  const value = name.toLowerCase();
+  if (/full\s*face|whole\s*face/.test(value)) return "full-face";
+  if (/upper\s*lip|upper-lip/.test(value)) return "upper-lip";
+  if (/sidelock|side\s*lock/.test(value)) return "sidelocks";
+  if (/jawline/.test(value)) return "jawline";
+  if (/forehead/.test(value)) return "forehead";
+  if (/chin/.test(value)) return "chin";
+  if (/neck/.test(value)) return "neck";
+  return null;
+};
+
+function FaceWaxingOptionsPage({ services, onClose, onAdd }: { services: Service[]; onClose: () => void; onAdd: (service: Service) => void }) {
+  const baseService = services.find((service) => !faceWaxAreaKey(service.name)) || services[0];
+  const mappedServices = new Map<string, Service>();
+  services.forEach((service) => {
+    const key = faceWaxAreaKey(service.name);
+    if (key && !mappedServices.has(key)) mappedServices.set(key, service);
+  });
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-[55] overflow-y-auto bg-bg" role="dialog" aria-modal="true" aria-label="Face waxing areas">
+      <div className="mx-auto min-h-screen w-full max-w-5xl px-4 pb-10 sm:px-6 lg:px-8">
+        <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between border-b border-border bg-bg/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          <button type="button" onClick={onClose} className="inline-flex items-center gap-2 text-sm font-bold text-ink transition hover:text-primary">
+            <span className="text-xl leading-none">←</span> Back to waxing
+          </button>
+          <span className="rounded-full bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">QuickQare beauty</span>
+        </div>
+
+        <div className="py-7 sm:py-10">
+          <div className="max-w-2xl">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Choose your area</p>
+            <h1 className="mt-2 text-3xl font-extrabold leading-tight tracking-tight text-ink sm:text-4xl">Face waxing, made simple</h1>
+            <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">Pick one area for a quick touch-up, or choose full face for a complete smooth finish. Your professional will work in small sections and check your comfort along the way.</p>
+          </div>
+
+          <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {FACE_WAX_AREAS.map((area, index) => {
+              const service = mappedServices.get(area.key);
+              return (
+                <div key={area.key} className={`flex min-h-[188px] flex-col rounded-2xl border bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.05)] ${area.key === "full-face" ? "border-primary/45 ring-1 ring-primary/10" : "border-border"}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-sm font-extrabold text-primary">{String(index + 1).padStart(2, "0")}</div>
+                    {area.key === "full-face" ? <span className="rounded-full bg-primary px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-white">Complete</span> : null}
+                  </div>
+                  <h2 className="mt-4 text-base font-extrabold text-ink">{area.label} waxing</h2>
+                  <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted">{area.note}</p>
+                  {service ? (
+                    <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3">
+                      <div><span className="text-base font-extrabold text-ink">₹{service.price}</span>{service.duration ? <span className="ml-1 text-[10px] text-muted">· {service.duration} min</span> : null}</div>
+                      <button type="button" onClick={() => onAdd(service)} className="btn-primary px-3 py-1.5 text-xs">Add</button>
+                    </div>
+                  ) : (
+                    <span className="mt-4 border-t border-border pt-3 text-[10px] font-semibold text-muted">Available inside face waxing</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-8 grid gap-3 rounded-2xl border border-border bg-white p-4 sm:grid-cols-3 sm:p-5">
+            {[
+              ["01", "Clean start", "Skin is gently cleansed and prepared before waxing."],
+              ["02", "Small sections", "Wax is applied carefully with attention to comfort."],
+              ["03", "Calm finish", "Residue is removed and soothing aftercare is applied."],
+            ].map(([number, title, text]) => (
+              <div key={number} className="flex gap-3 sm:block">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-[10px] font-extrabold text-primary sm:mb-3">{number}</span>
+                <div><h3 className="text-xs font-extrabold text-ink">{title}</h3><p className="mt-1 text-[11px] leading-relaxed text-muted">{text}</p></div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-primary/15 bg-primary/[0.06] p-4">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Aftercare</p>
+              <h3 className="mt-1 text-sm font-extrabold text-ink">Keep the finish calm</h3>
+              <p className="mt-2 text-xs leading-relaxed text-muted">Use a cool compress if needed, keep the area clean and apply a gentle, fragrance-free moisturiser once the skin feels settled.</p>
+            </div>
+            <div className="rounded-2xl border border-[#f5d9b5] bg-[#fff7ed] p-4">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#b45309]">For the first day</p>
+              <h3 className="mt-1 text-sm font-extrabold text-ink">Skip heat and strong products</h3>
+              <p className="mt-2 text-xs leading-relaxed text-muted">Avoid makeup, perfume, active skincare, scrubs, steam, swimming and intense workouts for 12–24 hours.</p>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-col gap-4 rounded-2xl bg-[#17261f] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#9de4bb]">Before you start</p>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80">Avoid active skincare, scrubs and makeup on the area before your appointment. Let your professional know about recent peels, irritation or sensitive skin.</p>
+            </div>
+            {baseService && !mappedServices.size ? <button type="button" onClick={() => onAdd(baseService)} className="btn-primary shrink-0 bg-white px-5 py-2.5 text-sm !text-[#17261f] hover:bg-white/90">Add face waxing · ₹{baseService.price}</button> : null}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function WaxServiceDetails({ service, onClose, onAdd }: { service: Service; onClose: () => void; onAdd: (service: Service) => void }) {
   const image = serviceImage(service);
@@ -180,6 +304,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
   const navigate = useNavigate();
   const { categories, loading } = useServices();
   const [activeOptions, setActiveOptions] = useState<{ title: string; services: Service[] } | null>(null);
+  const [activeFaceWaxing, setActiveFaceWaxing] = useState<Service[] | null>(null);
   const [activeGuide, setActiveGuide] = useState<Service | null>(null);
 
   const beautyCategories = useMemo(() => categories.filter((category) => isBeautyCategory(category.name)).sort((a, b) => {
@@ -244,7 +369,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
               if (services.length === 0) return null;
               const groups = new Map<string, Service[]>();
               services.forEach((service) => {
-                const key = optionGroupName(service);
+                const key = beautyGroupName(service);
                 const current = groups.get(key) || [];
                 current.push(service);
                 groups.set(key, current);
@@ -269,8 +394,9 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
                       if (card.type === "options") {
                         const first = card.services[0];
                         const image = serviceImage(first);
+                        const faceWaxing = /(?:face|facial)\s*wax/i.test(card.title) || card.services.every(isFaceWaxingService);
                         return (
-                          <button type="button" key={`options-${card.title}`} onClick={() => setActiveOptions({ title: card.title, services: card.services })} className="text-left bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col group">
+                          <button type="button" key={`options-${card.title}`} onClick={() => faceWaxing ? setActiveFaceWaxing(card.services) : setActiveOptions({ title: card.title, services: card.services })} className="text-left bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col group">
                             <div className="relative w-full aspect-[3/2] bg-gray-50 overflow-hidden shrink-0">
                               {image ? <img src={image} alt={card.title} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" /> : <div className="h-full flex items-center justify-center"><CategoryIcon slug={catSlug(first.category)} size={52} color="#D1D5DB" /></div>}
                               <div className="absolute top-3 right-3 rounded-full bg-primary text-white text-[10px] font-bold px-2.5 py-1">{card.services.length} options</div>
@@ -282,6 +408,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
                       const service = card.services[0];
                       const galleryPhotos = service.webMedia360?.length ? service.webMedia360 : [];
                       const image = serviceImage(service);
+                      const faceWaxing = isFaceWaxingService(service);
                       return (
                         <div key={service._id} className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col group">
                           <div className="relative w-full aspect-[3/2] bg-gray-50 overflow-hidden shrink-0">
@@ -296,8 +423,8 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
                             <div className="flex items-center justify-between pt-2 border-t border-border mt-auto">
                               <div><span className="text-[10px] text-muted">from </span><span className="font-extrabold text-ink text-sm">₹{service.price}</span></div>
                               <div className="flex items-center gap-2">
-                                {isWaxingService(service) ? <button type="button" onClick={() => setActiveGuide(service)} className="rounded-lg border border-primary px-2.5 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary/5">How it works</button> : null}
-                                <button type="button" onClick={() => addService(service)} className="btn-primary text-xs px-3 py-1.5">Add</button>
+                                {faceWaxing ? <button type="button" onClick={() => setActiveFaceWaxing([service])} className="rounded-lg border border-primary px-2.5 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary/5">View areas</button> : isWaxingService(service) ? <button type="button" onClick={() => setActiveGuide(service)} className="rounded-lg border border-primary px-2.5 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary/5">How it works</button> : null}
+                                {faceWaxing ? null : <button type="button" onClick={() => addService(service)} className="btn-primary text-xs px-3 py-1.5">Add</button>}
                               </div>
                             </div>
                           </div>
@@ -311,6 +438,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
           </div>
         )}
       </div>
+      {activeFaceWaxing && <FaceWaxingOptionsPage services={activeFaceWaxing} onClose={() => setActiveFaceWaxing(null)} onAdd={(service) => { setActiveFaceWaxing(null); addService(service); }} />}
       {activeOptions && <BeautyOptionsModal title={activeOptions.title} services={activeOptions.services} onClose={() => setActiveOptions(null)} onAdd={(service) => { setActiveOptions(null); addService(service); }} onViewGuide={(service) => { setActiveOptions(null); setActiveGuide(service); }} />}
       {activeGuide && <WaxServiceDetails service={activeGuide} onClose={() => setActiveGuide(null)} onAdd={(service) => { setActiveGuide(null); addService(service); }} />}
     </main>

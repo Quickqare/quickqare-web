@@ -309,24 +309,28 @@ export default function HomePage({ onLoginClick }: Props) {
     return name === "salon for women" || name === "hair studio for women" ||
       name === "makeup saree styling" || name === "makeup, saree & styling";
   };
+  const isCelebrationCategory = (category: GroupedCategory) => {
+    const name = `${category.name} ${category.slug}`.toLowerCase();
+    return /celebration|cake|bakery|bake/.test(name);
+  };
   const filteredCategories: GroupedCategory[] = q
     ? categories.filter(
-        (c) =>
+        (c) => !isCelebrationCategory(c) &&
           c.name.toLowerCase().includes(q) ||
-          c.services.some(
+          !isCelebrationCategory(c) && c.services.some(
             (s) =>
               s.name.toLowerCase().includes(q) ||
               (s.description ?? "").toLowerCase().includes(q)
           )
       )
-    : categories.filter((category) => !isBeautyCategory(category));
+    : categories.filter((category) => !isBeautyCategory(category) && !isCelebrationCategory(category));
 
   // Individual services matching the search — surfaced as direct results so a
   // query like "ac" shows "AC repair", "No cooling", "Window AC", etc., not
   // just the category card.
   const serviceResults: { svc: Service; cat: GroupedCategory }[] = q
     ? categories.flatMap((cat) =>
-        cat.services
+        isCelebrationCategory(cat) ? [] : cat.services
           .filter(
             (s) =>
               s.isActive !== false &&
@@ -348,7 +352,7 @@ export default function HomePage({ onLoginClick }: Props) {
   const topServices: { svc: Service; cat: GroupedCategory }[] = search
     ? []
     : categories
-        .filter((cat) => !isBeautyCategory(cat))
+        .filter((cat) => !isBeautyCategory(cat) && !isCelebrationCategory(cat))
         .flatMap((cat) => cat.services.map((svc) => ({ svc, cat })))
         .filter(({ svc }) => svc.isHighlighted && svc.isActive !== false)
         .sort(
@@ -386,7 +390,7 @@ export default function HomePage({ onLoginClick }: Props) {
     if (!b?.serviceId) return undefined;
     for (const cat of categories) {
       const svc = cat.services.find((s) => s._id === b.serviceId);
-      if (svc && svc.isActive !== false) return { svc, cat };
+      if (svc && svc.isActive !== false && !isCelebrationCategory(cat)) return { svc, cat };
     }
     return undefined;
   };

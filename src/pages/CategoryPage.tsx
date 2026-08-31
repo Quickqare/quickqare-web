@@ -20,6 +20,9 @@ import {
 const normalizeSvcName = (name: string): string =>
   name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
+const isCelebrationCategory = (category: { name: string; slug?: string }): boolean =>
+  /celebration|cake|bakery|bake/i.test(`${category.name} ${category.slug || ""}`);
+
 const MAX_AC_SERVICE_QUANTITY = 9;
 const MAX_AC_GAS_REFILL_QUANTITY = 3;
 const MAX_AC_NESTED_QUANTITY = 10;
@@ -54,7 +57,8 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
   const [mehendiCart, setMehendiCart] = useState<CartItem[]>([]);
   const [mehendiNotice, setMehendiNotice] = useState("");
 
-  const category = categories.find((c) => toUrlSlug(c) === slug) ?? null;
+  const matchedCategory = categories.find((c) => toUrlSlug(c) === slug) ?? null;
+  const category = matchedCategory && !isCelebrationCategory(matchedCategory) ? matchedCategory : null;
   const isMehendiCat = /mehend|mehndi/i.test(category?.name || category?.slug || "");
   const isAcCat = /(^|\s)ac(\s|$)|air conditioner/i.test(category?.name || category?.slug || "");
 
