@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "../contexts/CartContext";
 import type { CartItem } from "../components/BookingModal";
+import PhotoCarousel from "../components/PhotoCarousel";
 import { CategoryIcon, WomenSalonIcon } from "../components/CategoryIcon";
 import { catName, catSlug, subCatName, type Service, useServices } from "../lib/catalog";
 
@@ -19,17 +20,127 @@ const isBeautyCategory = (name: string): boolean => {
 const activeService = (service: Service): boolean =>
   service.isActive !== false && (!service.subCategory || typeof service.subCategory === "string" || (service.subCategory as { isActive?: boolean }).isActive !== false);
 
-function serviceImage(service: Service): string {
-  return service.webMedia360?.[0]?.trim() || service.webImageUrl?.trim() || service.imageUrl?.trim() || "";
+const serviceImage = (service: Service): string =>
+  service.webMedia360?.[0]?.trim() || service.webImageUrl?.trim() || service.imageUrl?.trim() || "";
+
+type BeautyCard = { type: "options" | "service"; title: string; services: Service[] };
+
+const optionGroupName = (service: Service): string =>
+  subCatName(service.subCategory).replace(/\s+options$/i, "").trim() || service.name;
+
+const isWaxingService = (service: Service): boolean => /wax/i.test(`${service.name} ${subCatName(service.subCategory)}`);
+
+function WaxServiceDetails({ service, onClose, onAdd }: { service: Service; onClose: () => void; onAdd: (service: Service) => void }) {
+  const image = serviceImage(service);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, []);
+
+  const steps = [
+    { number: "01", title: "Skin check & prep", text: "Your professional checks the area, cleans the skin and uses a light prep layer so the wax can work evenly.", icon: "✦" },
+    { number: "02", title: "Comfort-first waxing", text: "Wax is spread in small sections in the direction of hair growth, then removed with a controlled, supported pull.", icon: "↗" },
+    { number: "03", title: "Soothe & finish", text: "Any residue is cleared and a calming after-wax product is applied before your professional packs up.", icon: "⌁" },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+      <div className="relative flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[2rem] bg-bg shadow-2xl sm:rounded-[2rem]" onClick={(event) => event.stopPropagation()}>
+        <div className="absolute right-4 top-4 z-10">
+          <button type="button" aria-label="Close wax guide" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-2xl leading-none text-ink shadow-lg transition hover:bg-white">×</button>
+        </div>
+
+        <div className="overflow-y-auto">
+          <div className="relative min-h-[190px] overflow-hidden bg-[#17261f] sm:min-h-[245px]">
+            {image ? <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-75" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
+            <div className="absolute inset-0 bg-gradient-to-t from-[#17261f] via-[#17261f]/45 to-transparent" />
+            <div className="relative flex min-h-[190px] flex-col justify-end p-5 sm:min-h-[245px] sm:p-7">
+              <span className="mb-2 inline-flex w-fit items-center rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white backdrop-blur-sm">QuickQare wax guide</span>
+              <h2 className="max-w-xl text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-3xl">{service.name}</h2>
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-white/80">
+                <span>₹{service.price}</span>
+                {service.duration ? <span>• {service.duration} min</span> : null}
+                <span>• At-home appointment</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-5 p-4 sm:space-y-6 sm:p-7">
+            <section className="rounded-2xl border border-primary/15 bg-primary/[0.06] p-4 sm:p-5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Before you book</p>
+              <p className="mt-2 text-sm leading-relaxed text-ink">Hair is best left around 5–7 mm long for a smoother appointment. Please tell your professional about very sensitive, sunburnt or irritated skin before starting.</p>
+            </section>
+
+            <section>
+              <div className="mb-4 flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Your appointment, at a glance</p>
+                  <h3 className="mt-1 text-xl font-extrabold tracking-tight text-ink">What happens during the service</h3>
+                </div>
+                <span className="hidden rounded-full bg-white px-3 py-1 text-[10px] font-bold text-muted shadow-sm sm:inline-flex">3 simple stages</span>
+              </div>
+              <div className="space-y-3">
+                {steps.map((step, index) => (
+                  <div key={step.number} className="relative flex gap-3 rounded-2xl border border-border bg-white p-3.5 sm:gap-4 sm:p-4">
+                    {index < steps.length - 1 ? <span className="absolute bottom-[-14px] left-[29px] z-10 h-3 border-l border-dashed border-primary/35" /> : null}
+                    <div className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <span className="text-[9px] font-bold">{step.number}</span>
+                      <span className="text-sm leading-none">{step.icon}</span>
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-extrabold text-ink">{step.title}</h4>
+                      <p className="mt-1 text-xs leading-relaxed text-muted">{step.text}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-border bg-white p-4 sm:p-5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary">After-wax care</p>
+              <h3 className="mt-1 text-xl font-extrabold tracking-tight text-ink">Help your skin settle comfortably</h3>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl bg-[#f1faf5] p-3.5">
+                  <p className="text-xs font-extrabold text-[#147a4b]">Do this</p>
+                  <ul className="mt-2 space-y-2 text-xs leading-relaxed text-ink">
+                    <li className="flex gap-2"><span className="text-[#147a4b]">✓</span><span>Wear loose, breathable clothing for the rest of the day.</span></li>
+                    <li className="flex gap-2"><span className="text-[#147a4b]">✓</span><span>Use a gentle, fragrance-free moisturiser once the skin feels calm.</span></li>
+                    <li className="flex gap-2"><span className="text-[#147a4b]">✓</span><span>Keep the area clean and avoid unnecessary touching.</span></li>
+                  </ul>
+                </div>
+                <div className="rounded-xl bg-[#fff7ed] p-3.5">
+                  <p className="text-xs font-extrabold text-[#b45309]">Pause for now</p>
+                  <ul className="mt-2 space-y-2 text-xs leading-relaxed text-ink">
+                    <li className="flex gap-2"><span className="text-[#b45309]">×</span><span>Skip hot showers, steam, swimming and intense workouts for 12–24 hours.</span></li>
+                    <li className="flex gap-2"><span className="text-[#b45309]">×</span><span>Avoid perfume, deodorant, active skincare and scrubs on the area for a day.</span></li>
+                    <li className="flex gap-2"><span className="text-[#b45309]">×</span><span>Do not wax over cuts, rashes, sunburn or freshly exfoliated skin.</span></li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+
+            <p className="text-[11px] leading-relaxed text-muted">A little pinkness immediately after waxing can be normal. If your skin feels unusually painful or irritated, stop using products on the area and seek appropriate medical advice.</p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between gap-4 border-t border-border bg-white px-4 py-3.5 sm:px-7">
+          <div><p className="text-[10px] text-muted">Book this option</p><p className="text-lg font-extrabold text-ink">₹{service.price}</p></div>
+          <button type="button" onClick={() => onAdd(service)} className="btn-primary px-6 py-2.5 text-sm">Add to booking</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
-function BeautyOptionsModal({ title, services, onClose, onAdd }: { title: string; services: Service[]; onClose: () => void; onAdd: (service: Service) => void }) {
+function BeautyOptionsModal({ title, services, onClose, onAdd, onViewGuide }: { title: string; services: Service[]; onClose: () => void; onAdd: (service: Service) => void; onViewGuide: (service: Service) => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-t-3xl bg-bg p-4 sm:rounded-3xl sm:p-6" onClick={(event) => event.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-primary">Select a service</p>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-primary">Choose an option</p>
             <h2 className="mt-1 text-xl font-extrabold tracking-tight text-ink">{title}</h2>
           </div>
           <button type="button" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-xl text-muted shadow-sm hover:text-ink">×</button>
@@ -38,18 +149,21 @@ function BeautyOptionsModal({ title, services, onClose, onAdd }: { title: string
           {services.map((service) => {
             const image = serviceImage(service);
             return (
-              <div key={service._id} className="overflow-hidden rounded-2xl bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
-                <div className="relative aspect-[16/9] overflow-hidden bg-gray-50">
-                  {image ? <img src={image} alt={service.name} className="h-full w-full object-cover" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service.category)} size={54} color="#D1D5DB" /></div>}
+              <div key={service._id} className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] flex flex-col">
+                <div className="relative aspect-[3/2] overflow-hidden bg-gray-50">
+                  {image ? <img src={image} alt={service.name} className="h-full w-full object-contain" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service.category)} size={52} color="#D1D5DB" /></div>}
                   {service.duration ? <span className="absolute right-3 top-3 rounded-full bg-black/50 px-2.5 py-1 text-[11px] font-semibold text-white">⏱ {service.duration} min</span> : null}
                 </div>
-                <div className="p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <h3 className="text-[13px] font-bold leading-snug text-ink">{service.name}</h3>
-                    <span className="shrink-0 text-sm font-extrabold text-ink">₹{service.price}</span>
+                <div className="p-3 flex flex-col flex-1">
+                  <h3 className="text-[13px] font-bold leading-snug text-ink">{service.name}</h3>
+                  {service.description ? <p className="mt-1.5 text-[11px] leading-relaxed text-muted line-clamp-2">{service.description}</p> : null}
+                  <div className="mt-3 flex items-center justify-between border-t border-border pt-2">
+                    <div><span className="text-sm font-extrabold text-ink">₹{service.price}</span>{service.duration ? <span className="ml-1 text-[10px] text-muted">· {service.duration} min</span> : null}</div>
+                    <div className="flex items-center gap-2">
+                      {isWaxingService(service) ? <button type="button" onClick={() => onViewGuide(service)} className="rounded-lg border border-primary px-2.5 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary/5">How it works</button> : null}
+                      <button type="button" onClick={() => onAdd(service)} className="btn-primary py-1.5 px-3 text-xs">Add</button>
+                    </div>
                   </div>
-                  {service.description ? <p className="mt-2 text-[11px] leading-relaxed text-muted">{service.description}</p> : null}
-                  <button type="button" onClick={() => onAdd(service)} className="btn-primary mt-3 w-full py-2 text-xs">Add</button>
                 </div>
               </div>
             );
@@ -60,29 +174,13 @@ function BeautyOptionsModal({ title, services, onClose, onAdd }: { title: string
   );
 }
 
-function SubcategoryCard({ name, services, onOpen }: { name: string; services: Service[]; onOpen: () => void }) {
-  const firstImage = services.map(serviceImage).find(Boolean) || "";
-  const minPrice = Math.min(...services.map((service) => service.price));
-  return (
-    <button type="button" onClick={onOpen} className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 text-left group">
-      <div className="relative w-full aspect-[4/3] bg-gray-50 overflow-hidden">
-        {firstImage ? <img src={firstImage} alt={name} className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /> : <div className="flex h-full items-center justify-center"><span className="text-5xl text-primary/30">✦</span></div>}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
-        <div className="absolute bottom-2 left-2.5 right-2.5">
-          <p className="text-white font-extrabold text-[13px] tracking-tight leading-tight drop-shadow-sm">{name}</p>
-          <p className="text-white/70 text-[10px] mt-0.5">{services.length} options · from ₹{minPrice}</p>
-        </div>
-      </div>
-    </button>
-  );
-}
-
 export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
   const { user } = useAuth();
   const { addItem } = useCart();
   const navigate = useNavigate();
   const { categories, loading } = useServices();
-  const [activeSubcategory, setActiveSubcategory] = useState<{ name: string; services: Service[] } | null>(null);
+  const [activeOptions, setActiveOptions] = useState<{ title: string; services: Service[] } | null>(null);
+  const [activeGuide, setActiveGuide] = useState<Service | null>(null);
 
   const beautyCategories = useMemo(() => categories.filter((category) => isBeautyCategory(category.name)).sort((a, b) => {
     const ai = BEAUTY_CATEGORY_ORDER.indexOf(a.name);
@@ -104,24 +202,33 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
       sinceBookingTiers: service.sinceBookingTiers,
       cancellationGrace: service.cancellationGrace,
     } satisfies CartItem);
-    setActiveSubcategory(null);
     navigate("/cart");
   };
 
   return (
     <main className="bg-bg min-h-screen pb-16">
       <div className="max-w-6xl mx-auto px-4 py-6">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink mb-4 transition">← All Categories</Link>
+        <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink mb-4 transition">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+          All Categories
+        </Link>
+
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-12 h-12 rounded-2xl bg-white shadow-sm border border-border flex items-center justify-center shrink-0 text-primary"><WomenSalonIcon size={28} color="currentColor" /></div>
+          <div className="w-12 h-12 rounded-2xl bg-white shadow-sm border border-border flex items-center justify-center shrink-0"><WomenSalonIcon size={26} color="#0A0A0A" /></div>
           <div>
-            <p className="text-[11px] font-bold text-primary uppercase tracking-widest">QuickQare beauty</p>
             <h1 className="text-2xl font-extrabold text-ink tracking-tight leading-tight">Women’s Salon &amp; Self-Care</h1>
-            <p className="text-xs text-muted">Admin-managed salon, hair, makeup, saree and styling services</p>
+            <p className="text-xs text-muted">Salon, hair, makeup, saree and styling services at home</p>
           </div>
         </div>
+
         <div className="bg-white rounded-2xl border border-border p-4 mb-5 shadow-sm">
-          <p className="text-xs text-muted leading-relaxed">Prices, photos, descriptions, durations, subcategories and active status are read from the QuickQare admin service catalog.</p>
+          <p className="text-[11px] font-bold text-primary uppercase tracking-widest mb-1">QuickQare beauty promise</p>
+          <p className="text-xs text-muted mb-2.5">Personal care made easy, with trusted professionals at your doorstep.</p>
+          <ul className="space-y-1.5">
+            <li className="flex items-start gap-2 text-xs text-ink"><span className="text-primary mt-0.5 shrink-0">✓</span>Salon and self-care services at home</li>
+            <li className="flex items-start gap-2 text-xs text-ink"><span className="text-primary mt-0.5 shrink-0">✓</span>Clear prices, durations and service details</li>
+            <li className="flex items-start gap-2 text-xs text-ink"><span className="text-primary mt-0.5 shrink-0">✓</span>Book in minutes with QuickQare</li>
+          </ul>
         </div>
 
         {loading ? <div className="py-16 text-center text-muted">Loading beauty services…</div> : beautyCategories.length === 0 ? (
@@ -131,30 +238,72 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
             <p className="mt-1 text-xs text-muted">An admin can create or seed the women’s salon and self-care categories and services.</p>
           </div>
         ) : (
-          <div className="space-y-10">
+          <div className="space-y-8">
             {beautyCategories.map((category) => {
-              const subcategoryMap = new Map<string, Service[]>();
-              category.services.filter(activeService).forEach((service) => {
-                const name = subCatName(service.subCategory) || "Other services";
-                const current = subcategoryMap.get(name) || [];
+              const services = category.services.filter(activeService);
+              if (services.length === 0) return null;
+              const groups = new Map<string, Service[]>();
+              services.forEach((service) => {
+                const key = optionGroupName(service);
+                const current = groups.get(key) || [];
                 current.push(service);
-                subcategoryMap.set(name, current);
+                groups.set(key, current);
               });
-              const subcategories = Array.from(subcategoryMap.entries()).sort(([a], [b]) => a.localeCompare(b));
+              const cards: BeautyCard[] = Array.from(groups.entries()).map(([title, groupedServices]) => ({
+                type: groupedServices.length > 1 ? "options" : "service",
+                title,
+                services: groupedServices,
+              }));
               return (
                 <section key={category.id}>
-                  <div className="mb-4 flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white shadow-sm border border-border text-xl text-primary">✦</div>
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className="w-11 h-11 rounded-2xl bg-white shadow-sm border border-border flex items-center justify-center shrink-0"><CategoryIcon slug={catSlug(services[0].category)} size={23} color="#0A0A0A" /></div>
                     <div>
                       <h2 className="text-[17px] font-extrabold text-ink tracking-tight">{category.name}</h2>
-                      <p className="text-xs text-muted">{subcategories.length} subcategories · {category.services.filter(activeService).length} services</p>
+                      <p className="text-xs text-muted">{services.length} service{services.length !== 1 ? "s" : ""} · from ₹{Math.min(...services.map((service) => service.price))}</p>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    {subcategories.map(([name]) => <span key={name} className="inline-flex items-center rounded-full bg-white border border-border px-3 py-1.5 text-[11px] font-semibold text-ink shadow-sm">{name}</span>)}
-                  </div>
+
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                    {subcategories.map(([name, services]) => <SubcategoryCard key={name} name={name} services={services} onOpen={() => setActiveSubcategory({ name, services })} />)}
+                    {cards.map((card) => {
+                      if (card.type === "options") {
+                        const first = card.services[0];
+                        const image = serviceImage(first);
+                        return (
+                          <button type="button" key={`options-${card.title}`} onClick={() => setActiveOptions({ title: card.title, services: card.services })} className="text-left bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col group">
+                            <div className="relative w-full aspect-[3/2] bg-gray-50 overflow-hidden shrink-0">
+                              {image ? <img src={image} alt={card.title} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" /> : <div className="h-full flex items-center justify-center"><CategoryIcon slug={catSlug(first.category)} size={52} color="#D1D5DB" /></div>}
+                              <div className="absolute top-3 right-3 rounded-full bg-primary text-white text-[10px] font-bold px-2.5 py-1">{card.services.length} options</div>
+                            </div>
+                            <div className="p-3 flex flex-col flex-1"><h3 className="font-bold text-ink text-[13px] tracking-tight leading-snug">{card.title}</h3><p className="text-[11px] text-muted mt-1">Choose from {card.services.length} services</p><div className="flex items-center justify-between pt-2 border-t border-border mt-auto"><div><span className="text-[10px] text-muted">from </span><span className="font-extrabold text-ink text-sm">₹{Math.min(...card.services.map((service) => service.price))}</span></div><span className="text-primary text-xs font-bold">View →</span></div></div>
+                          </button>
+                        );
+                      }
+                      const service = card.services[0];
+                      const galleryPhotos = service.webMedia360?.length ? service.webMedia360 : [];
+                      const image = serviceImage(service);
+                      return (
+                        <div key={service._id} className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col group">
+                          <div className="relative w-full aspect-[3/2] bg-gray-50 overflow-hidden shrink-0">
+                            {galleryPhotos.length > 1 ? <PhotoCarousel photos={galleryPhotos} alt={service.name} imgClassName="object-contain" autoSlide={service.webAutoSlideEnabled !== false} intervalMs={(Number(service.webAutoSlideSeconds) > 0 ? Number(service.webAutoSlideSeconds) : 3) * 1000} /> : image ? <img src={image} alt={service.name} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
+                            <div className={`absolute inset-0 flex items-center justify-center ${galleryPhotos.length > 1 || image ? "hidden" : ""}`}><CategoryIcon slug={catSlug(service.category)} size={52} color="#D1D5DB" /></div>
+                            {service.duration ? <div className="absolute top-3 right-3 bg-black/40 backdrop-blur-sm text-white text-[11px] font-semibold px-2.5 py-1 rounded-full">⏱ {service.duration} min</div> : null}
+                          </div>
+                          <div className="p-3 flex flex-col flex-1">
+                            {subCatName(service.subCategory) ? <span className="text-[9px] font-bold uppercase tracking-widest text-primary mb-1">{subCatName(service.subCategory)}</span> : null}
+                            <h3 className="font-bold text-ink text-[13px] tracking-tight leading-snug mb-0.5">{service.name}</h3>
+                            {service.description ? <p className="text-[11px] text-muted line-clamp-2 leading-relaxed flex-1 mb-2">{service.description}</p> : <div className="flex-1" />}
+                            <div className="flex items-center justify-between pt-2 border-t border-border mt-auto">
+                              <div><span className="text-[10px] text-muted">from </span><span className="font-extrabold text-ink text-sm">₹{service.price}</span></div>
+                              <div className="flex items-center gap-2">
+                                {isWaxingService(service) ? <button type="button" onClick={() => setActiveGuide(service)} className="rounded-lg border border-primary px-2.5 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary/5">How it works</button> : null}
+                                <button type="button" onClick={() => addService(service)} className="btn-primary text-xs px-3 py-1.5">Add</button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </section>
               );
@@ -162,7 +311,8 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
           </div>
         )}
       </div>
-      {activeSubcategory && <BeautyOptionsModal title={activeSubcategory.name} services={activeSubcategory.services} onClose={() => setActiveSubcategory(null)} onAdd={addService} />}
+      {activeOptions && <BeautyOptionsModal title={activeOptions.title} services={activeOptions.services} onClose={() => setActiveOptions(null)} onAdd={(service) => { setActiveOptions(null); addService(service); }} onViewGuide={(service) => { setActiveOptions(null); setActiveGuide(service); }} />}
+      {activeGuide && <WaxServiceDetails service={activeGuide} onClose={() => setActiveGuide(null)} onAdd={(service) => { setActiveGuide(null); addService(service); }} />}
     </main>
   );
 }
