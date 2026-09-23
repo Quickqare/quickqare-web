@@ -17,6 +17,7 @@ export type HomeTheme = {
     mehendi: string; mehendiShimmer: boolean;
     electrician: string; electricianShimmer: boolean;
     celebration: string; celebrationShimmer: boolean;
+    womenSalon: string;
   };
 };
 
@@ -74,6 +75,7 @@ const DEFAULT_THEME: HomeTheme = {
     mehendi: "", mehendiShimmer: true,
     electrician: "", electricianShimmer: true,
     celebration: "", celebrationShimmer: true,
+    womenSalon: "",
   },
 };
 

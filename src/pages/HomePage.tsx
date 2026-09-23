@@ -265,7 +265,7 @@ export default function HomePage({ onLoginClick }: Props) {
   const [offers, setOffers] = useState<any[]>([]);
   const [banners, setBanners] = useState<any[]>([]);
   const [bannerIndex, setBannerIndex] = useState(0);
-  const { emergency, defaultBannerEnabled, homeIconAnimationEnabled, homeIconAnimation } = useAppConfig();
+  const { emergency, defaultBannerEnabled, homeIconAnimationEnabled, homeIconAnimation, homeTheme } = useAppConfig();
   const [showLocationPrompt, setShowLocationPrompt] = useState(() => !getSavedLocation());
 
   // Ref on the "Popular Services" heading so the promo banner CTA can scroll to it.
@@ -823,8 +823,14 @@ export default function HomePage({ onLoginClick }: Props) {
                   className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 text-left group"
                 >
                   <div className="relative w-full aspect-[4/3] overflow-hidden bg-gradient-to-br from-[#b8eee7] via-[#8fd9d0] to-[#4daba8]">
-                    <div className="absolute inset-0 opacity-35" style={{ backgroundImage: "linear-gradient(135deg, transparent 35%, rgba(255,255,255,.55) 35%, rgba(255,255,255,.55) 37%, transparent 37%), linear-gradient(45deg, transparent 60%, rgba(255,255,255,.35) 60%, rgba(255,255,255,.35) 62%, transparent 62%)" }} />
-                    <div className="absolute inset-0 flex items-center justify-center text-white/75 drop-shadow-sm transition-transform duration-500 group-hover:scale-110"><WomenSalonIcon size={76} color="currentColor" /></div>
+                    {homeTheme.categoryIcons.womenSalon ? (
+                      <img src={homeTheme.categoryIcons.womenSalon} alt="Women’s Salon & Self-Care" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                    ) : (
+                      <>
+                        <div className="absolute inset-0 opacity-35" style={{ backgroundImage: "linear-gradient(135deg, transparent 35%, rgba(255,255,255,.55) 35%, rgba(255,255,255,.55) 37%, transparent 37%), linear-gradient(45deg, transparent 60%, rgba(255,255,255,.35) 60%, rgba(255,255,255,.35) 62%, transparent 62%)" }} />
+                        <div className="absolute inset-0 flex items-center justify-center text-white/75 drop-shadow-sm transition-transform duration-500 group-hover:scale-110"><WomenSalonIcon size={76} color="currentColor" /></div>
+                      </>
+                    )}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
                     <div className="absolute top-2 right-2 text-primary text-[9px] font-bold tracking-wide uppercase drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">New</div>
                     <div className="absolute bottom-2 left-2.5 right-2.5">

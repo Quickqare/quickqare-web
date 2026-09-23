@@ -4,6 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "../contexts/CartContext";
 import type { CartItem } from "../components/BookingModal";
 import PhotoCarousel from "../components/PhotoCarousel";
+import PhotoViewer from "../components/PhotoViewer";
 import { CategoryIcon, WomenSalonIcon } from "../components/CategoryIcon";
 import { catName, catSlug, subCatName, type Service, useServices } from "../lib/catalog";
 
@@ -22,6 +23,9 @@ const activeService = (service: Service): boolean =>
 
 const serviceImage = (service: Service): string =>
   service.webMedia360?.[0]?.trim() || service.webImageUrl?.trim() || service.imageUrl?.trim() || "";
+
+const faceWaxingAreaImage = (service: Service | undefined, areaKey: string): string =>
+  service?.faceWaxingAreaImages?.[areaKey]?.trim() || "";
 
 type BeautyCard = { type: "options" | "service"; title: string; services: Service[] };
 
@@ -94,11 +98,11 @@ function FaceWaxingOptionsPage({ services, onClose, onAdd }: { services: Service
           <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {FACE_WAX_AREAS.map((area, index) => {
               const service = mappedServices.get(area.key) || baseService;
-              const image = service ? serviceImage(service) : "";
+              const image = faceWaxingAreaImage(baseService, area.key) || (service ? serviceImage(service) : "");
               return (
                 <div key={area.key} className={`flex min-h-[188px] flex-col rounded-2xl border bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.05)] ${area.key === "full-face" ? "border-primary/45 ring-1 ring-primary/10" : "border-border"}`}>
                   <div className="relative aspect-[3/2] overflow-hidden rounded-xl bg-gray-50">
-                    {image ? <img src={image} alt={`${area.label} waxing`} className="h-full w-full object-cover" loading="lazy" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service?.category)} size={46} color="#D1D5DB" /></div>}
+                    {image ? <PhotoViewer photos={[image]} alt={`${area.label} waxing`}><img src={image} alt={`${area.label} waxing`} className="h-full w-full object-cover" loading="lazy" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /></PhotoViewer> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service?.category)} size={46} color="#D1D5DB" /></div>}
                     <div className="absolute left-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-[10px] font-extrabold text-primary shadow-sm">{String(index + 1).padStart(2, "0")}</div>
                     {area.key === "full-face" ? <span className="absolute right-2.5 top-2.5 rounded-full bg-primary px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-white">Complete</span> : null}
                   </div>
@@ -107,7 +111,7 @@ function FaceWaxingOptionsPage({ services, onClose, onAdd }: { services: Service
                   {service ? (
                     <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3">
                       <div><span className="text-base font-extrabold text-ink">₹{service.price}</span>{service.duration ? <span className="ml-1 text-[10px] text-muted">· {service.duration} min</span> : null}</div>
-                      <button type="button" onClick={() => onAdd(service)} className="btn-primary px-3 py-1.5 text-xs">Add</button>
+                      <button type="button" onClick={() => onAdd(service)} className="btn-mehendi px-3 py-1.5 text-xs">Add</button>
                     </div>
                   ) : null}
                 </div>
@@ -250,7 +254,7 @@ function WaxServiceDetails({ service, onClose, onAdd }: { service: Service; onCl
 
         <div className="flex shrink-0 items-center justify-between gap-4 border-t border-border bg-white px-4 py-3.5 sm:px-7">
           <div><p className="text-[10px] text-muted">Book this option</p><p className="text-lg font-extrabold text-ink">₹{service.price}</p></div>
-          <button type="button" onClick={() => onAdd(service)} className="btn-primary px-6 py-2.5 text-sm">Add to booking</button>
+          <button type="button" onClick={() => onAdd(service)} className="btn-mehendi px-6 py-2.5 text-sm">Add to booking</button>
         </div>
       </div>
     </div>
@@ -281,7 +285,7 @@ function BeautyOptionsModal({ title, services, onClose, onAdd, onViewGuide, onVi
             return (
               <div key={service._id} className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] flex flex-col">
                 <div className="relative aspect-[3/2] overflow-hidden bg-gray-50">
-                  {image ? <img src={image} alt={service.name} className="h-full w-full object-contain" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service.category)} size={52} color="#D1D5DB" /></div>}
+                  {image ? <PhotoViewer photos={[image]} alt={service.name}><img src={image} alt={service.name} className="h-full w-full object-contain" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /></PhotoViewer> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service.category)} size={52} color="#D1D5DB" /></div>}
                   {service.duration ? <span className="absolute right-3 top-3 rounded-full bg-black/50 px-2.5 py-1 text-[11px] font-semibold text-white">⏱ {service.duration} min</span> : null}
                 </div>
                 <div className="p-3 flex flex-col flex-1">
@@ -291,7 +295,7 @@ function BeautyOptionsModal({ title, services, onClose, onAdd, onViewGuide, onVi
                     <div><span className="text-sm font-extrabold text-ink">₹{service.price}</span>{service.duration ? <span className="ml-1 text-[10px] text-muted">· {service.duration} min</span> : null}</div>
                     <div className="flex items-center gap-2">
                       {faceWaxing ? <button type="button" onClick={() => onViewFaceWaxing(faceWaxingServices)} className="rounded-lg border border-primary px-2.5 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary/5">View areas</button> : isWaxingService(service) ? <button type="button" onClick={() => onViewGuide(service)} className="rounded-lg border border-primary px-2.5 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary/5">How it works</button> : null}
-                      {faceWaxing ? null : <button type="button" onClick={() => onAdd(service)} className="btn-primary py-1.5 px-3 text-xs">Add</button>}
+                      {faceWaxing ? null : <button type="button" onClick={() => onAdd(service)} className="btn-mehendi py-1.5 px-3 text-xs">Add</button>}
                     </div>
                   </div>
                 </div>
@@ -403,7 +407,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
                         return (
                           <button type="button" key={`options-${card.title}`} onClick={() => setActiveOptions({ title: card.title, services: card.services })} className="text-left bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col group">
                             <div className="relative w-full aspect-[3/2] bg-gray-50 overflow-hidden shrink-0">
-                              {image ? <img src={image} alt={card.title} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" /> : <div className="h-full flex items-center justify-center"><CategoryIcon slug={catSlug(first.category)} size={52} color="#D1D5DB" /></div>}
+                              {image ? <PhotoViewer photos={[image]} alt={card.title}><img src={image} alt={card.title} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" /></PhotoViewer> : <div className="h-full flex items-center justify-center"><CategoryIcon slug={catSlug(first.category)} size={52} color="#D1D5DB" /></div>}
                               <div className="absolute top-3 right-3 rounded-full bg-primary text-white text-[10px] font-bold px-2.5 py-1">{card.services.length} options</div>
                             </div>
                             <div className="p-3 flex flex-col flex-1"><h3 className="font-bold text-ink text-[13px] tracking-tight leading-snug">{card.title}</h3><p className="text-[11px] text-muted mt-1">Choose from {card.services.length} services</p><div className="flex items-center justify-between pt-2 border-t border-border mt-auto"><div><span className="text-[10px] text-muted">from </span><span className="font-extrabold text-ink text-sm">₹{Math.min(...card.services.map((service) => service.price))}</span></div><span className="text-primary text-xs font-bold">View →</span></div></div>
@@ -417,7 +421,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
                       return (
                         <div key={service._id} className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col group">
                           <div className="relative w-full aspect-[3/2] bg-gray-50 overflow-hidden shrink-0">
-                            {galleryPhotos.length > 1 ? <PhotoCarousel photos={galleryPhotos} alt={service.name} imgClassName="object-contain" autoSlide={service.webAutoSlideEnabled !== false} intervalMs={(Number(service.webAutoSlideSeconds) > 0 ? Number(service.webAutoSlideSeconds) : 3) * 1000} /> : image ? <img src={image} alt={service.name} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
+                            {galleryPhotos.length > 1 ? <PhotoCarousel photos={galleryPhotos} alt={service.name} imgClassName="object-contain" autoSlide={service.webAutoSlideEnabled !== false} intervalMs={(Number(service.webAutoSlideSeconds) > 0 ? Number(service.webAutoSlideSeconds) : 3) * 1000} /> : image ? <PhotoViewer photos={[image]} alt={service.name}><img src={image} alt={service.name} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /></PhotoViewer> : null}
                             <div className={`absolute inset-0 flex items-center justify-center ${galleryPhotos.length > 1 || image ? "hidden" : ""}`}><CategoryIcon slug={catSlug(service.category)} size={52} color="#D1D5DB" /></div>
                             {service.duration ? <div className="absolute top-3 right-3 bg-black/40 backdrop-blur-sm text-white text-[11px] font-semibold px-2.5 py-1 rounded-full">⏱ {service.duration} min</div> : null}
                           </div>
@@ -429,7 +433,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
                               <div><span className="text-[10px] text-muted">from </span><span className="font-extrabold text-ink text-sm">₹{service.price}</span></div>
                               <div className="flex items-center gap-2">
                                 {faceWaxing ? <button type="button" onClick={() => setActiveFaceWaxing([service])} className="rounded-lg border border-primary px-2.5 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary/5">View areas</button> : isWaxingService(service) ? <button type="button" onClick={() => setActiveGuide(service)} className="rounded-lg border border-primary px-2.5 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary/5">How it works</button> : null}
-                                {faceWaxing ? null : <button type="button" onClick={() => addService(service)} className="btn-primary text-xs px-3 py-1.5">Add</button>}
+                                {faceWaxing ? null : <button type="button" onClick={() => addService(service)} className="btn-mehendi text-xs px-3 py-1.5">Add</button>}
                               </div>
                             </div>
                           </div>

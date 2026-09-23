@@ -39,6 +39,9 @@ export type Service = {
   media360?: string[];
   // Web-only photo gallery (admin uploads separately from the app's media360).
   webMedia360?: string[];
+  // Website photos for the individual face-waxing area cards. These are
+  // managed by the admin on the parent "Face waxing" service.
+  faceWaxingAreaImages?: Record<string, string>;
   // Admin toggle: false = app gallery photos don't auto-rotate (app only).
   autoSlideEnabled?: boolean;
   // Seconds each photo stays before sliding to the next, app only (default 3).

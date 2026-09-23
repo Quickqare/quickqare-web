@@ -128,6 +128,9 @@ export default function Footer() {
         </div>
 
         <div className="mt-12 pt-6 border-t border-white/10 text-center md:text-left">
+          <p className="text-xs text-white/45 mb-2">
+            QuickQare is a brand of [Qarehub Technologies Private Limited].
+          </p>
           <span className="text-xs text-white/35">
             © {new Date().getFullYear()} QuickQare. All rights reserved.
           </span>
