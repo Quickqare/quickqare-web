@@ -86,26 +86,145 @@ export function getLeadTimeLine(minLeadDays?: number | null): string | null {
 }
 
 export type CancellationGrace = {
+  allBookingsWindowMinutes?: number;
   windowMinutes?: number;
   appliesBelowLeadHours?: number;
+  endsWhenPartnerOnTheWay?: boolean;
 };
 
-const windowWord = (minutes: number) =>
+/** Free-cancel abuse limit from /api/app-config (freeCancelLimit 0 = none). */
+export type FreeCancelLimit = {
+  freeCancelLimit?: number;
+  freeCancelLimitDays?: number;
+} | null | undefined;
+
+export const windowWord = (minutes: number) =>
   minutes % 60 === 0 ? hourWord(minutes / 60) : `${minutes} minutes`;
 
-/**
- * Grace-period line — mirrors the backend's freeCancelUntil rule (computed at
- * booking creation in createBooking): an order placed with under
- * appliesBelowLeadHours of notice gets windowMinutes from booking to cancel
- * at 100%, overriding the tier it would otherwise land in.
- */
-export function getGraceLine(grace?: CancellationGrace | null): string | null {
-  const windowMinutes = Number(grace?.windowMinutes) || 0;
-  if (windowMinutes <= 0) return null;
+const shortWindowWord = (minutes: number) =>
+  minutes % 60 === 0 ? `${minutes / 60} hr` : `${minutes} min`;
+
+// Every-booking and last-minute windows, with the older "threshold 0 = every
+// booking" setting folded into the every-booking one.
+function resolveGrace(grace?: CancellationGrace | null) {
+  let everyBooking = Number(grace?.allBookingsWindowMinutes) || 0;
+  let lastMinute = Number(grace?.windowMinutes) || 0;
   const threshold = Number(grace?.appliesBelowLeadHours) || 0;
-  return threshold > 0
-    ? `Ordering less than ${hourWord(threshold)} before delivery? You still get ${windowWord(windowMinutes)} from booking to cancel for a full refund.`
-    : `You get ${windowWord(windowMinutes)} from booking to cancel for a full refund.`;
+  if (lastMinute > 0 && threshold === 0) {
+    everyBooking = Math.max(everyBooking, lastMinute);
+    lastMinute = 0;
+  }
+  if (lastMinute <= everyBooking) lastMinute = 0;
+  return { everyBooking, lastMinute, threshold };
+}
+
+/**
+ * One grace config for a whole cart — the most generous across its services,
+ * as the backend merges them when the booking is made (createGraceCollector).
+ */
+export function mergeCancellationGrace(list: (CancellationGrace | null | undefined)[]): CancellationGrace | null {
+  let all = 0;
+  let lastMinute = 0;
+  let threshold = 0;
+  let endsOnTheWay = true;
+  let any = false;
+  for (const g of list) {
+    const r = resolveGrace(g);
+    if (r.everyBooking <= 0 && r.lastMinute <= 0) continue;
+    any = true;
+    all = Math.max(all, r.everyBooking);
+    if (r.lastMinute > 0) {
+      lastMinute = Math.max(lastMinute, r.lastMinute);
+      threshold = Math.max(threshold, r.threshold);
+    }
+    if (g?.endsWhenPartnerOnTheWay === false) endsOnTheWay = false;
+  }
+  if (!any) return null;
+  return {
+    allBookingsWindowMinutes: all,
+    windowMinutes: lastMinute,
+    appliesBelowLeadHours: threshold,
+    endsWhenPartnerOnTheWay: endsOnTheWay,
+  };
+}
+
+/**
+ * Free-cancel ("grace") line — mirrors the backend rule
+ * (services/cancellationGrace.service.js, applied when the booking is made):
+ * every booking gets allBookingsWindowMinutes from booking to cancel at 100%;
+ * one placed with under appliesBelowLeadHours of notice gets windowMinutes if
+ * longer (threshold 0 = the older "every booking" setting). The window closes
+ * once the professional sets off unless endsWhenPartnerOnTheWay is false, and
+ * isn't given past the customer's free-cancel limit.
+ */
+export function getGraceLine(grace?: CancellationGrace | null, limit?: FreeCancelLimit): string | null {
+  const { everyBooking, lastMinute, threshold } = resolveGrace(grace);
+  if (everyBooking <= 0 && lastMinute <= 0) return null;
+  const untilDeparture =
+    grace?.endsWhenPartnerOnTheWay !== false ? ", until your professional sets off" : "";
+  let line: string;
+  if (lastMinute > 0) {
+    line = everyBooking > 0
+      ? `You get ${windowWord(everyBooking)} after booking to cancel for a full refund (${windowWord(lastMinute)} if you book less than ${hourWord(threshold)} before your slot)${untilDeparture}.`
+      : `Booking less than ${hourWord(threshold)} before your slot? You get ${windowWord(lastMinute)} after booking to cancel for a full refund${untilDeparture}.`;
+  } else {
+    line = `You get ${windowWord(everyBooking)} after booking to cancel for a full refund${untilDeparture}.`;
+  }
+  const max = Number(limit?.freeCancelLimit) || 0;
+  if (max > 0) {
+    const days = Number(limit?.freeCancelLimitDays) || 30;
+    line += ` Not available once you've used free cancellation ${max} time${max === 1 ? "" : "s"} in ${days} days.`;
+  }
+  return line;
+}
+
+/**
+ * Short checkout badge — "Free cancellation for 15 min". Uses the window this
+ * booking would actually get: the last-minute one when the chosen slot starts
+ * within the threshold (leadHours = hours from now to the slot).
+ */
+export function getFreeCancelBadge(grace?: CancellationGrace | null, leadHours?: number | null): string | null {
+  const { everyBooking, lastMinute, threshold } = resolveGrace(grace);
+  const isLastMinute =
+    lastMinute > 0 && leadHours !== null && leadHours !== undefined && leadHours < threshold;
+  const minutes = isLastMinute ? lastMinute : everyBooking;
+  if (minutes <= 0) return null;
+  return `Free cancellation for ${shortWindowWord(minutes)} after booking`;
+}
+
+// Mirrors the backend's isFreeCancelActive (services/cancellationGrace.service.js)
+// and cancelBookingByUser — which refunds nothing once the professional has
+// arrived, whatever the window says.
+const PARTNER_DEPARTED_STATUSES = ["ON_THE_WAY", "ARRIVED", "IN_PROGRESS", "COMPLETED"];
+const NO_FREE_CANCEL_STATUSES = ["ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED"];
+
+type GraceBooking = {
+  status?: string;
+  freeCancelUntil?: string | Date | null;
+  freeCancelEndsOnPartnerDeparture?: boolean;
+  payment?: { status?: string } | null;
+} | null | undefined;
+
+/** Whether cancelling this paid booking now refunds 100% (free-cancel window). */
+export function isFreeCancelActive(booking: GraceBooking, now = Date.now()): boolean {
+  if (!booking?.freeCancelUntil || booking.payment?.status !== "PAID") return false;
+  if (NO_FREE_CANCEL_STATUSES.includes(String(booking.status))) return false;
+  if (now > new Date(booking.freeCancelUntil).getTime()) return false;
+  if (
+    booking.freeCancelEndsOnPartnerDeparture &&
+    PARTNER_DEPARTED_STATUSES.includes(String(booking.status))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/** "3:45 PM" */
+export function formatClockTime(value: string | Date): string {
+  const d = new Date(value);
+  const hh = d.getHours() % 12 || 12;
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm} ${d.getHours() >= 12 ? "PM" : "AM"}`;
 }
 
 /**
@@ -117,7 +236,7 @@ export function getCancellationPolicyLines(service?: {
   sinceBookingTiers?: SinceBookingTier[];
   cancellationTiers?: BeforeServiceTier[];
   cancellationGrace?: CancellationGrace | null;
-} | null): string[] {
+} | null, limit?: FreeCancelLimit): string[] {
   let lines: string[] = [];
   if (service?.cancellationPolicyType === "SINCE_BOOKING") {
     lines = getSinceBookingPolicyLines(service.sinceBookingTiers);
@@ -125,6 +244,6 @@ export function getCancellationPolicyLines(service?: {
   if (!lines.length) {
     lines = getBeforeServicePolicyLines(service?.cancellationTiers);
   }
-  const graceLine = getGraceLine(service?.cancellationGrace);
+  const graceLine = getGraceLine(service?.cancellationGrace, limit);
   return graceLine ? [...lines, graceLine] : lines;
 }

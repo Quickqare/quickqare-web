@@ -4,6 +4,7 @@ import { io, Socket } from "socket.io-client";
 import client from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import { localDateISOPlusDays } from "../lib/date";
+import { formatClockTime, isFreeCancelActive } from "../utils/cancellationPolicyText";
 
 const SOCKET_URL = ((import.meta as any).env.VITE_API_BASE_URL || "")
   .replace(/\/api\/?$/, "") || window.location.origin;
@@ -46,9 +47,13 @@ type Booking = {
   // Legacy cake orders refund by time since booking, not time to service
   cancellationPolicyTypeSnapshot?: "BEFORE_SERVICE" | "SINCE_BOOKING";
   sinceBookingTiersSnapshot?: { maxHoursAfterBooking: number; refundPercent: number }[];
-  // Grace-period free-cancel deadline (last-minute orders) — cancelling at or
-  // before this instant refunds 100% regardless of tier.
+  // Free-cancel deadline — cancelling at or before this instant refunds 100%
+  // regardless of tier (closes early once the professional sets off when
+  // freeCancelEndsOnPartnerDeparture).
   freeCancelUntil?: string | null;
+  freeCancelEndsOnPartnerDeparture?: boolean;
+  // No window: the customer had used up their free cancellations.
+  freeCancelBlockedByLimit?: boolean;
 };
 
 const STATUS_STEPS: { status: BookingStatus; label: string; icon: string }[] = [
@@ -120,6 +125,17 @@ export default function BookingStatusPage() {
       .catch(() => setError("Booking not found."))
       .finally(() => setLoading(false));
   }, [bookingId]);
+
+  // Re-render when the free-cancel window runs out, so the banner and the
+  // refund preview don't keep promising a full refund.
+  const [, setFreeCancelTick] = useState(0);
+  useEffect(() => {
+    if (!booking?.freeCancelUntil) return;
+    const ms = new Date(booking.freeCancelUntil).getTime() - Date.now();
+    if (ms <= 0) return;
+    const t = setTimeout(() => setFreeCancelTick((n) => n + 1), ms + 500);
+    return () => clearTimeout(t);
+  }, [booking?.freeCancelUntil]);
 
   // Socket.io for live updates
   useEffect(() => {
@@ -400,6 +416,26 @@ export default function BookingStatusPage() {
           </div>
         )}
 
+        {/* Free-cancel window */}
+        {!isNeedsRescheduling && isFreeCancelActive(booking) && (
+          <div className="mt-3 bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+            <p className="text-sm font-bold text-emerald-800 mb-1">
+              ✅ Free cancellation until {formatClockTime(booking.freeCancelUntil!)}
+            </p>
+            <p className="text-sm text-emerald-700 leading-relaxed">
+              Changed your mind? Cancel before then for a full refund.
+              {booking.freeCancelEndsOnPartnerDeparture
+                ? " This ends early if your professional sets off before then."
+                : ""}
+            </p>
+          </div>
+        )}
+        {booking.freeCancelBlockedByLimit && !["CANCELLED", "COMPLETED"].includes(booking.status) && (
+          <p className="mt-3 text-xs text-muted leading-relaxed">
+            Free cancellation isn't available on this booking because you've used it several times recently. The normal refund rules apply.
+          </p>
+        )}
+
         {/* Reschedule required banner */}
         {isNeedsRescheduling && (
           <div className="mt-3 bg-blue-50 border border-blue-200 rounded-xl p-4">
@@ -650,12 +686,11 @@ export default function BookingStatusPage() {
                     if (booking.status === "ARRIVED") {
                       return "Your professional has already reached your location — no refund applies if you cancel now.";
                     }
-                    // Grace window (backend freeCancelUntil): last-minute
-                    // orders get a short free-cancel window from booking
-                    // regardless of the tier they'd otherwise land in.
-                    if (booking.freeCancelUntil && Date.now() <= new Date(booking.freeCancelUntil).getTime()) {
-                      const until = new Date(booking.freeCancelUntil);
-                      return `You're within your free-cancellation window (until ${until.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}) — you'll receive a 100% refund.`;
+                    // Free-cancel window (backend freeCancelUntil): 100%
+                    // refund regardless of tier; closes early once the
+                    // professional sets off when the booking says so.
+                    if (isFreeCancelActive(booking)) {
+                      return `You're within your free-cancellation window (until ${formatClockTime(booking.freeCancelUntil!)}) — you'll receive a 100% refund.`;
                     }
                     // Legacy cake orders: refund keyed on time since booking.
                     const sinceTiers = booking.sinceBookingTiersSnapshot;

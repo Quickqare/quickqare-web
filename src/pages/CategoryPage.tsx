@@ -136,6 +136,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
       // the booking modal show a "number of hands" stepper with live pricing.
       pricingKey: getMehendiPricingKey(svc.name),
       category: catName(svc.category),
+      cancellationGrace: svc.cancellationGrace,
     });
     navigate("/cart");
   };
@@ -154,6 +155,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
       price: svc.price,
       quantity: 1,
       category: catName(svc.category),
+      cancellationGrace: svc.cancellationGrace,
     });
   };
 
@@ -229,6 +231,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
               quantity: 1,
               pricingKey: getMehendiPricingKey(svc.name),
               category: catName(svc.category),
+              cancellationGrace: svc.cancellationGrace,
             },
           ];
       // Bridal mehendi includes a complimentary Basic Feet line, same as the app.

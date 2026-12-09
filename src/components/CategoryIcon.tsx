@@ -76,6 +76,9 @@ const SLUG_ICONS: Record<string, React.FC<{ size?: number; color?: string }>> = 
 export function getCatIcon(slug: string): React.FC<{ size?: number; color?: string }> {
   const key = slug.toLowerCase().replace(/\s+/g, "-");
   if (SLUG_ICONS[key]) return SLUG_ICONS[key];
+  // Salon/hair/makeup categories — checked before the loop, whose "ac" entry
+  // would otherwise claim slugs like "facial".
+  if (catConfigKey(key) === "beauty") return WomenSalonIcon;
   for (const k of Object.keys(SLUG_ICONS)) {
     if (key.includes(k) || k.includes(key)) return SLUG_ICONS[k];
   }
@@ -86,9 +89,11 @@ export function getCatIcon(slug: string): React.FC<{ size?: number; color?: stri
 // homeIconAnimation). null = category with no dedicated admin entry.
 export function catConfigKey(
   slug: string
-): "acRepair" | "plumbing" | "mehendi" | "electrician" | "celebration" | null {
+): "acRepair" | "plumbing" | "mehendi" | "electrician" | "celebration" | "beauty" | null {
   const k = slug.toLowerCase();
   if (k.includes("celebrat") || k.includes("cake")) return "celebration";
+  // Before "ac" — beauty slugs like "facial" would otherwise match it.
+  if (/beauty|salon|makeup|hair|facial/.test(k)) return "beauty";
   if (k.includes("ac")) return "acRepair";
   if (k.includes("plumb")) return "plumbing";
   if (k.includes("mehend") || k.includes("mehndi")) return "mehendi";

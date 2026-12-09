@@ -5,7 +5,14 @@ import { useAuth } from "../contexts/AuthContext";
 import { getSavedLocation } from "../lib/location";
 import { localDateISO, localDateISOPlusDays } from "../lib/date";
 import { getCartItemTotal, getMehendiPricingKey } from "../utils/mehendiPricing";
-import { getCancellationPolicyLines, getLeadTimeLine } from "../utils/cancellationPolicyText";
+import { blendTaxPercent, parseServiceTaxRates, type ServiceTaxRates } from "../utils/taxPricing";
+import {
+  getCancellationPolicyLines,
+  getFreeCancelBadge,
+  getGraceLine,
+  getLeadTimeLine,
+  mergeCancellationGrace,
+} from "../utils/cancellationPolicyText";
 
 export type CakeOptions = {
   flavour: string;
@@ -38,7 +45,12 @@ export type CartItem = {
   cancellationPolicyType?: "BEFORE_SERVICE" | "SINCE_BOOKING";
   sinceBookingTiers?: { maxHoursAfterBooking: number; refundPercent: number }[];
   cancellationTiers?: { minHoursBefore: number; refundPercent: number }[];
-  cancellationGrace?: { windowMinutes?: number; appliesBelowLeadHours?: number } | null;
+  cancellationGrace?: {
+    allBookingsWindowMinutes?: number;
+    windowMinutes?: number;
+    appliesBelowLeadHours?: number;
+    endsWhenPartnerOnTheWay?: boolean;
+  } | null;
 };
 
 type Props = { cart: CartItem[]; onClose: () => void; onSuccess: (bookingId: string) => void };
@@ -167,6 +179,26 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
   const basePrice = items.reduce((sum, item) => sum + getCartItemTotal(item, items), 0);
   const serviceIds = items.map((i) => i.serviceId).filter(Boolean);
   const firstItem = items[0];
+
+  // Each service has its own GST rate (admin: Services → Fees & GST) and the
+  // server taxes a mixed cart line by line. Ask it which rate applies to each
+  // service so the bill below is the one it will charge; until that answers
+  // (or if it can't) the global rate from app config stands in.
+  const [taxRates, setTaxRates] = useState<ServiceTaxRates | null>(null);
+  const serviceIdsKey = serviceIds.join(",");
+  useEffect(() => {
+    if (!serviceIdsKey) return;
+    let cancelled = false;
+    client
+      .get(`/api/services/tax-rates?ids=${serviceIdsKey}`)
+      .then((res) => {
+        if (!cancelled) setTaxRates(parseServiceTaxRates(res.data));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [serviceIdsKey]);
 
   const { user } = useAuth();
   const isLoggedIn = Boolean(user);
@@ -319,15 +351,33 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
     );
   };
 
-  const { pricing, emergency } = useAppConfig();
+  const { pricing, emergency, cancellation } = useAppConfig();
+
+  // Free-cancel window this booking would get (backend createGraceCollector):
+  // the cart's most generous one, the last-minute length when the chosen slot
+  // starts soon.
+  const cartGrace = mergeCancellationGrace(items.map((i) => i.cancellationGrace));
+  const slotLeadHours = date && time
+    ? (new Date(`${date}T${time}:00`).getTime() - Date.now()) / 36e5
+    : null;
+  const freeCancelBadge = getFreeCancelBadge(cartGrace, slotLeadHours);
+  const freeCancelLine = getGraceLine(cartGrace, cancellation);
   const discount = appliedCoupon?.discount ?? 0;
   const taxableAmount = Math.max(basePrice - discount, 0);
   const platformFeeAmount = Math.round(
     (taxableAmount * (pricing.platformFeePercent ?? 0)) / 100 +
     (pricing.platformFeeFlatInr ?? 0)
   );
+  // GST: the weighted rate of the cart's services (see utils/taxPricing).
+  const taxPercent = blendTaxPercent(
+    items.map((item) => ({
+      amount: getCartItemTotal(item, items),
+      taxPercent: taxRates?.rates[item.serviceId],
+    })),
+    taxRates?.defaultTaxPercent ?? pricing.taxPercent ?? 18
+  );
   const gstAmount = Math.round(
-    ((taxableAmount + platformFeeAmount) * (pricing.taxPercent ?? 18)) / 100
+    ((taxableAmount + platformFeeAmount) * taxPercent) / 100
   );
   const totalPayable = taxableAmount + platformFeeAmount + gstAmount;
 
@@ -908,6 +958,17 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
                 <span className="font-extrabold text-primary">₹{totalPayable.toLocaleString("en-IN")}</span>
               </div>
             </div>
+
+            {/* Free-cancel window — shown before paying so the customer knows
+                they can change their mind (admin: Services → Cancellation policy). */}
+            {freeCancelBadge && (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3">
+                <p className="text-sm font-bold text-emerald-800">✅ {freeCancelBadge}</p>
+                {freeCancelLine && (
+                  <p className="text-xs text-emerald-700 leading-relaxed mt-1">{freeCancelLine}</p>
+                )}
+              </div>
+            )}
 
             {/* Cake cancellation policy — the customer must see this before
                 paying. Sourced from the actual cart item's configured tiers

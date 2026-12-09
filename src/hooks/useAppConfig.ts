@@ -17,6 +17,8 @@ export type HomeTheme = {
     mehendi: string; mehendiShimmer: boolean;
     electrician: string; electricianShimmer: boolean;
     celebration: string; celebrationShimmer: boolean;
+    // Quick-row "Beauty" icon (womenSalon is the bundled home tile image).
+    beauty: string;
     womenSalon: string;
   };
 };
@@ -33,13 +35,16 @@ export type HomeIconAnimStyle = "none" | "bob" | "bounce" | "tada";
     (the master switch) is true. */
 export type HomeIconAnimation = {
   acRepair: HomeIconAnimStyle; plumbing: HomeIconAnimStyle; mehendi: HomeIconAnimStyle;
-  electrician: HomeIconAnimStyle; celebration: HomeIconAnimStyle; offers: HomeIconAnimStyle;
+  electrician: HomeIconAnimStyle; celebration: HomeIconAnimStyle; beauty: HomeIconAnimStyle;
+  offers: HomeIconAnimStyle;
 };
 
 export type AppConfig = {
   emergency: { bookingsDisabled: boolean; paymentsFreezed: boolean; emergencyLockdown: boolean };
   referral: { isEnabled: boolean; referrerRewardAmount: number; newUserDiscountAmount: number };
   pricing: { taxPercent: number; platformFeePercent: number; platformFeeFlatInr: number };
+  // Free-cancel abuse limit (freeCancelLimit 0 = none)
+  cancellation: { freeCancelLimit: number; freeCancelLimitDays: number };
   homeTheme: HomeTheme;
   socialLinks: SocialLinks;
   contactInfo: ContactInfo;
@@ -50,7 +55,7 @@ export type AppConfig = {
 
 const DEFAULT_ICON_ANIMATION: HomeIconAnimation = {
   acRepair: "bob", plumbing: "bob", mehendi: "bob",
-  electrician: "bob", celebration: "bob", offers: "bob",
+  electrician: "bob", celebration: "bob", beauty: "bob", offers: "bob",
 };
 
 /** Legacy booleans (old on/off config) and unknown values map to bob/none. */
@@ -75,6 +80,7 @@ const DEFAULT_THEME: HomeTheme = {
     mehendi: "", mehendiShimmer: true,
     electrician: "", electricianShimmer: true,
     celebration: "", celebrationShimmer: true,
+    beauty: "",
     womenSalon: "",
   },
 };
@@ -89,6 +95,7 @@ const DEFAULT: AppConfig = {
   emergency: { bookingsDisabled: false, paymentsFreezed: false, emergencyLockdown: false },
   referral: { isEnabled: true, referrerRewardAmount: 50, newUserDiscountAmount: 100 },
   pricing: { taxPercent: 18, platformFeePercent: 0, platformFeeFlatInr: 0 },
+  cancellation: { freeCancelLimit: 3, freeCancelLimitDays: 30 },
   homeTheme: DEFAULT_THEME,
   socialLinks: DEFAULT_SOCIAL_LINKS,
   contactInfo: DEFAULT_CONTACT_INFO,
@@ -154,6 +161,7 @@ function parseConfig(data: any): AppConfig {
     emergency: data?.emergency ?? DEFAULT.emergency,
     referral:  data?.referral  ?? DEFAULT.referral,
     pricing:   data?.pricing   ?? DEFAULT.pricing,
+    cancellation: { ...DEFAULT.cancellation, ...(data?.cancellation ?? {}) },
     homeTheme: { ...DEFAULT_THEME, ...(data?.homeTheme ?? {}) },
     socialLinks: { ...DEFAULT_SOCIAL_LINKS, ...(data?.socialLinks ?? {}) },
     contactInfo: { ...DEFAULT_CONTACT_INFO, ...(data?.contactInfo ?? {}) },
@@ -165,6 +173,7 @@ function parseConfig(data: any): AppConfig {
       mehendi:     iconAnimStyle(data?.homeIconAnimation?.mehendi),
       electrician: iconAnimStyle(data?.homeIconAnimation?.electrician),
       celebration: iconAnimStyle(data?.homeIconAnimation?.celebration),
+      beauty:      iconAnimStyle(data?.homeIconAnimation?.beauty),
       offers:      iconAnimStyle(data?.homeIconAnimation?.offers),
     },
   };

@@ -56,7 +56,12 @@ export type Service = {
   cancellationTiers?: { minHoursBefore: number; refundPercent: number }[];
   // Free-cancel window for orders placed with under appliesBelowLeadHours of
   // notice (see utils/cancellationPolicyText.getGraceLine).
-  cancellationGrace?: { windowMinutes?: number; appliesBelowLeadHours?: number } | null;
+  cancellationGrace?: {
+    allBookingsWindowMinutes?: number;
+    windowMinutes?: number;
+    appliesBelowLeadHours?: number;
+    endsWhenPartnerOnTheWay?: boolean;
+  } | null;
   // Set server-side only for cake/Celebration services, only when the
   // customer's location is known — whether a baker covering their area has
   // declared they can make this specific cake. Undefined = unknown/not

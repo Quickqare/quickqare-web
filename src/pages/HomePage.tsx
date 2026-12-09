@@ -378,6 +378,19 @@ export default function HomePage({ onLoginClick }: Props) {
     navigate(`/category/${toUrlSlug(cat)}`);
   };
 
+  // Quick-row icon animation class. Admin-gated: master "Home Icon Animation"
+  // toggle plus the per-icon style (categories without a dedicated admin entry
+  // fall back to the default bob whenever the master is on).
+  const iconAnimClass = (animKey: ReturnType<typeof catConfigKey>) => {
+    const style = homeIconAnimationEnabled
+      ? animKey ? homeIconAnimation[animKey] : "bob"
+      : "none";
+    return style === "bob"    ? "animate-float" :
+           style === "bounce" ? "animate-icon-bounce" :
+           style === "tada"   ? "animate-icon-tada" :
+           undefined;
+  };
+
   // A service result deep-links into its category page, which scrolls to the
   // service card (or opens the variant picker for nested options).
   const openService = (svc: Service, cat: GroupedCategory) =>
@@ -607,19 +620,9 @@ export default function HomePage({ onLoginClick }: Props) {
                     <div className="h-2.5 w-12 bg-gray-200 rounded animate-pulse"/>
                   </div>
                 ))
-              : filteredCategories.map((cat, i) => {
-                  // Admin-gated: master "Home Icon Animation" toggle plus the
-                  // per-icon style (categories without a dedicated admin entry
-                  // fall back to the default bob whenever the master is on).
-                  const animKey = catConfigKey(cat.slug);
-                  const style = homeIconAnimationEnabled
-                    ? animKey ? homeIconAnimation[animKey] : "bob"
-                    : "none";
-                  const animClass =
-                    style === "bob"    ? "animate-float" :
-                    style === "bounce" ? "animate-icon-bounce" :
-                    style === "tada"   ? "animate-icon-tada" :
-                    undefined;
+              : <>
+                {filteredCategories.map((cat, i) => {
+                  const animClass = iconAnimClass(catConfigKey(cat.slug));
                   return (
                   <button
                     key={cat.id}
@@ -641,7 +644,32 @@ export default function HomePage({ onLoginClick }: Props) {
                     </span>
                   </button>
                   );
-                })
+                })}
+                {/* Beauty — its categories are bundled out of the list above,
+                    so it gets its own icon opening the bundled page (same
+                    target as the Women's Salon tile below). */}
+                {!search && (() => {
+                  const animClass = iconAnimClass("beauty");
+                  return (
+                    <Link
+                      to="/beauty-for-women"
+                      className="flex flex-col items-center gap-2 shrink-0 w-[72px] group"
+                    >
+                      <div
+                        className={animClass}
+                        style={animClass ? { animationDelay: `${filteredCategories.length * 0.18}s` } : undefined}
+                      >
+                        <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-white shadow-sm transition-all duration-300 hover:-translate-y-2 hover:scale-110 hover:shadow-md">
+                          <CategoryIcon slug="beauty" size={26} color="#0A0A0A" />
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-bold text-center leading-tight tracking-tight text-[#6B7280] group-hover:text-ink transition-colors">
+                        Beauty
+                      </span>
+                    </Link>
+                  );
+                })()}
+              </>
             }
           </div>
 
