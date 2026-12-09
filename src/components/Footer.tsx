@@ -93,6 +93,7 @@ export default function Footer() {
               <li><Link to="/bookings" className={LINK_CLASS}>My bookings</Link></li>
               <li><Link to="/referral" className={LINK_CLASS}>Refer &amp; earn</Link></li>
               <li><Link to="/contact-us" className={LINK_CLASS}>Contact us</Link></li>
+              <li><Link to="/delete-account" className={LINK_CLASS}>Delete account</Link></li>
             </ul>
           </div>
 

@@ -8,6 +8,7 @@ import MyBookingsPage from "./pages/MyBookingsPage";
 import ProfilePage from "./pages/ProfilePage";
 import PolicyPage from "./pages/PolicyPage";
 import ContactUsPage from "./pages/ContactUsPage";
+import DeleteAccountPage from "./pages/DeleteAccountPage";
 import RegisterProfessionalPage from "./pages/RegisterProfessionalPage";
 import BookingStatusPage from "./pages/BookingStatusPage";
 import ComplaintsPage from "./pages/ComplaintsPage";
@@ -102,6 +103,7 @@ function AppInner() {
           <Route path="/refund-policy" element={<PolicyPage />} />
           <Route path="/anti-discrimination-policy" element={<PolicyPage />} />
           <Route path="/contact-us" element={<ContactUsPage />} />
+          <Route path="/delete-account" element={<DeleteAccountPage onLoginClick={openLogin} />} />
           <Route path="/register-professional" element={<RegisterProfessionalPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
