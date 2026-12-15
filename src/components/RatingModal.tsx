@@ -50,7 +50,7 @@ export default function RatingModal({ bookingId, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-4">
+    <div data-clarity-mask="true" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-4">
       <div className="card w-full max-w-sm p-6">
         {submitted ? (
           <div className="text-center py-6">

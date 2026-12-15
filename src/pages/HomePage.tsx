@@ -167,7 +167,7 @@ function LocationPromptModal({ onDone, onClose }: { onDone: (loc: SavedLocation)
   };
 
   return (
-    <div data-clarity-mask="True" className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div data-clarity-mask="true" className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
       <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="relative bg-[#0A0A0A] px-6 pt-6 pb-5 text-center">

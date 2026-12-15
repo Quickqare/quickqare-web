@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:analytics": "tsc && vite build --mode analytics --outDir dist-analytics --emptyOutDir",
+    "preview:analytics": "vite preview --outDir dist-analytics --host 127.0.0.1 --port 4173 --strictPort"
   },
   "dependencies": {
     "axios": "^1.20.0",

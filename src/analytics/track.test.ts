@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __resetConsentForTests, acceptAll, initConsent, rejectNonEssential } from "../consent/consent";
-import { SERVER_SIDE_ONLY_EVENTS, resetPageViewDedupe, track, trackPageView, validateEvent } from "./track";
+import {
+  SERVER_SIDE_ONLY_EVENTS,
+  __resetPageStateForTests,
+  resetPageViewDedupe,
+  track,
+  trackPageView,
+  validateEvent,
+} from "./track";
 
 const events = () =>
   (window.dataLayer ?? []).filter(
@@ -15,6 +22,7 @@ beforeEach(() => {
   window.dataLayer = [];
   __resetConsentForTests();
   resetPageViewDedupe();
+  __resetPageStateForTests();
   vi.stubEnv("VITE_ANALYTICS_ENABLED", "true");
   initConsent();
 });
@@ -169,6 +177,45 @@ describe("page views", () => {
   it("replaces booking ids with :id and flags the page sensitive", () => {
     trackPageView("/bookings/65f1c0a9123456789012abcd", "My booking");
     expect(tracked("page_view_spa")[0]).toMatchObject({ page_path: "/bookings/:id", page_sensitive: true });
+  });
+
+  it("chains referrers: first page has none, each next page's referrer is the previous sanitised location", () => {
+    trackPageView("/", "t");
+    trackPageView("/category/ac?x=1", "t");
+    trackPageView("/bookings/65f1c0a9123456789012abcd", "t");
+    const v = tracked("page_view_spa") as unknown as Record<string, unknown>[];
+    expect("page_referrer" in v[0]).toBe(true); // key always present so GTM clears any old value
+    expect(v[0].page_referrer).toBeUndefined();
+    expect(String(v[1].page_referrer)).toMatch(/\/$/);
+    expect(String(v[2].page_referrer)).toMatch(/\/category\/ac$/);
+    expect(JSON.stringify(v)).not.toMatch(/65f1c0a9|x=1/); // neither id nor query anywhere
+  });
+
+  it("every view carries all four page keys, so nothing from the previous view can linger", () => {
+    trackPageView("/", "t");
+    trackPageView("/privacy-policy", "t");
+    for (const e of tracked("page_view_spa") as unknown as Record<string, unknown>[]) {
+      for (const k of ["page_location", "page_title", "page_referrer", "page_sensitive", "page_path"]) expect(k in e).toBe(true);
+    }
+  });
+
+  it("keeps the referrer chain correct for a visitor who consents on their third page", () => {
+    rejectNonEssential();
+    trackPageView("/", "t");
+    trackPageView("/category/ac", "t");
+    trackPageView("/privacy-policy", "t");
+    expect(tracked("page_view_spa")).toHaveLength(0);
+    acceptAll();
+    trackPageView("/privacy-policy", "t");
+    const [e] = tracked("page_view_spa") as unknown as Record<string, unknown>[];
+    expect(String(e.page_referrer)).toMatch(/\/category\/ac$/);
+  });
+
+  it("reduces an external landing referrer to its origin", () => {
+    vi.spyOn(document, "referrer", "get").mockReturnValue("https://www.google.com/search?q=asha%409876543210&x=1");
+    trackPageView("/", "t");
+    const [e] = tracked("page_view_spa") as unknown as Record<string, unknown>[];
+    expect(e.page_referrer).toBe("https://www.google.com/");
   });
 
   it("scrubs phone numbers and emails from the title", () => {

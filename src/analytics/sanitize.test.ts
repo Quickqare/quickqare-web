@@ -44,7 +44,7 @@ describe("sensitive routes", () => {
 // jsdom cannot run Clarity, so assert the masking attribute is actually present on the
 // roots of every sensitive modal/route wrapper. Removing it should fail the build.
 describe("Clarity masking is wired onto sensitive UI", () => {
-  const sources = import.meta.glob<string>("../{App,components/LoginModal,components/BookingModal,pages/HomePage}.tsx", {
+  const sources = import.meta.glob<string>("../{App,components/LoginModal,components/BookingModal,components/RatingModal,components/CakeCustomizerModal,pages/HomePage}.tsx", {
     query: "?raw",
     import: "default",
     eager: true,
@@ -57,9 +57,11 @@ describe("Clarity masking is wired onto sensitive UI", () => {
   it.each([
     ["components/LoginModal.tsx"],
     ["components/BookingModal.tsx"],
+    ["components/RatingModal.tsx"], // free-text review, mounted globally in App
+    ["components/CakeCustomizerModal.tsx"], // free-text notes + reference photos
     ["pages/HomePage.tsx"], // pincode / location modal
   ])("%s has a masked fixed overlay", (file) => {
-    expect(read(file)).toMatch(/data-clarity-mask="True" className="fixed inset-0/);
+    expect(read(file)).toMatch(/data-clarity-mask="true" className="fixed inset-0/);
   });
 
   it("App wraps authenticated, delete-account and register-professional routes", () => {

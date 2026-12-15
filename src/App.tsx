@@ -84,7 +84,7 @@ function AppInner() {
   // Screens with personal data are masked from session recording (Microsoft Clarity).
   // `contents` keeps the wrapper out of layout.
   const sensitive = (el: ReactNode) => (
-    <div className="contents" data-clarity-mask="True">{el}</div>
+    <div className="contents" data-clarity-mask="true">{el}</div>
   );
   const requireAuth = (el: ReactNode) => sensitive(
     <RequireAuth onLoginClick={openLogin}>{el}</RequireAuth>

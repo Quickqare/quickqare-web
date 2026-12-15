@@ -78,7 +78,7 @@ export default function LoginModal({ onClose }: Props) {
   };
 
   return (
-    <div data-clarity-mask="True" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
+    <div data-clarity-mask="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
       <div className="card w-full max-w-sm p-8">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">

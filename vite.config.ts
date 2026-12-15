@@ -7,17 +7,23 @@ import react from "@vitejs/plugin-react";
 const RAZORPAY = ["https://checkout.razorpay.com", "https://*.razorpay.com"];
 
 // Measurement (Phase 2B). Only added to the policy when the build has
-// VITE_ANALYTICS_ENABLED=true, so a default build keeps the tighter policy.
-// GTM loads from googletagmanager.com; GA4 and Microsoft Clarity are GTM tags
-// that load/beacon to the hosts below. Clarity also runs a blob: web worker.
-// Keep in sync with public/_headers and the nginx CSP (see docs/analytics-phase-2b.md).
+// VITE_ANALYTICS_ENABLED=true (or --mode analytics), so a default build keeps the tighter
+// policy. GTM loads from googletagmanager.com; GA4 and Microsoft Clarity are GTM tags.
+//  - script-src: gtm.js / gtag.js (www.googletagmanager.com), Clarity's loader
+//    (www.clarity.ms/tag/<id>) and engine (scripts.clarity.ms/<ver>/clarity.js).
+//  - connect-src: GA4 collect (www./region1.google-analytics.com, analytics.google.com),
+//    GTM, and Clarity's upload endpoint (o.clarity.ms/collect).
+//  - img-src already allows https:, which covers Clarity's c.clarity.ms/c.gif pixel.
+// NOT added: worker-src/blob: (clarity.js contains no Worker; its only "blob:" use is a
+// string test on image URLs), 'unsafe-inline' (so GTM Custom HTML tags cannot run — use
+// templates), c.bing.com (not requested by the Clarity loader or engine).
+// Keep in sync with public/_headers and the nginx CSP (docs/nginx-csp-change.md).
 const ANALYTICS_SCRIPT = ["https://www.googletagmanager.com", "https://www.clarity.ms", "https://scripts.clarity.ms"];
 const ANALYTICS_CONNECT = [
   "https://*.googletagmanager.com",
   "https://*.google-analytics.com",
   "https://*.analytics.google.com",
   "https://*.clarity.ms",
-  "https://c.bing.com",
 ];
 
 // No MSG91 host is allow-listed on purpose: login OTP goes through our own API
@@ -73,7 +79,6 @@ function cspPlugin(apiBaseUrl: string, analytics: boolean): Plugin {
     "font-src": ["'self'", "data:"],
     "connect-src": connectSrc,
     "frame-src": RAZORPAY,
-    ...(analytics ? { "worker-src": ["'self'", "blob:"] } : {}),
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],
@@ -101,8 +106,11 @@ function cspPlugin(apiBaseUrl: string, analytics: boolean): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
+  const analytics = mode === "analytics" || env.VITE_ANALYTICS_ENABLED === "true";
   return {
-    plugins: [react(), cspPlugin(env.VITE_API_BASE_URL || "", env.VITE_ANALYTICS_ENABLED === "true")],
+    plugins: [react(), cspPlugin(env.VITE_API_BASE_URL || "", analytics)],
+    // `vite build --mode analytics` is the analytics-enabled test build (npm run build:analytics).
+    define: analytics ? { "import.meta.env.VITE_ANALYTICS_ENABLED": JSON.stringify("true") } : {},
     server: {
       port: 5174,
       proxy: {

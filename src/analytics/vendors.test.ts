@@ -7,7 +7,7 @@ import {
   rejectNonEssential,
   saveConsent,
 } from "../consent/consent";
-import { __resetVendorsForTests, clearAnalyticsCookies, initAnalytics } from "./vendors";
+import { __resetVendorsForTests, clearAnalyticsCookies, consumePendingReload, initAnalytics, pageReloader } from "./vendors";
 import { getGtmId } from "./config";
 
 const gtmScripts = () => document.querySelectorAll("script[data-qq-gtm]");
@@ -19,6 +19,7 @@ beforeEach(() => {
   __resetConsentForTests();
   __resetVendorsForTests();
   vi.stubEnv("VITE_ANALYTICS_ENABLED", "true");
+  vi.spyOn(pageReloader, "reload").mockImplementation(() => {}); // jsdom cannot reload
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -37,6 +38,15 @@ describe("GTM loading", () => {
     initAnalytics();
     rejectNonEssential();
     expect(gtmScripts()).toHaveLength(0);
+  });
+
+  it("does not load GTM for advertising-only consent, then loads it when analytics is granted", () => {
+    initConsent();
+    initAnalytics();
+    saveConsent({ analytics: false, advertising: true });
+    expect(gtmScripts()).toHaveLength(0);
+    saveConsent({ analytics: true, advertising: true });
+    expect(gtmScripts()).toHaveLength(1);
   });
 
   it("loads exactly the verified container, once, after consent", () => {
@@ -105,14 +115,79 @@ describe("withdrawal", () => {
     expect(document.cookie).not.toMatch(/_ga=/);
   });
 
-  it("tells Clarity to stop when analytics is withdrawn, and grants when allowed", () => {
+  it("uses consentv2 (both keys) for grants and withdrawals — never the deprecated consent call", () => {
     const clarity = vi.fn();
     (window as unknown as { clarity: unknown }).clarity = clarity;
     initConsent();
     initAnalytics();
     acceptAll();
     expect(clarity).toHaveBeenLastCalledWith("consentv2", { ad_Storage: "granted", analytics_Storage: "granted" });
+    saveConsent({ analytics: true, advertising: false });
+    expect(clarity).toHaveBeenLastCalledWith("consentv2", { ad_Storage: "denied", analytics_Storage: "granted" });
     rejectNonEssential();
-    expect(clarity).toHaveBeenLastCalledWith("consent", false);
+    expect(clarity).toHaveBeenLastCalledWith("consentv2", { ad_Storage: "denied", analytics_Storage: "denied" });
+    expect(clarity.mock.calls.every((c) => c[0] === "consentv2")).toBe(true);
+  });
+
+  it("does nothing if Clarity has not loaded (it will read Consent Mode itself)", () => {
+    initConsent();
+    initAnalytics();
+    expect(() => acceptAll()).not.toThrow();
+  });
+
+  describe("withdrawal reload (the only reliable way to stop Clarity)", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("reloads this tab shortly after the visitor withdraws here", () => {
+      const reload = vi.spyOn(pageReloader, "reload").mockImplementation(() => {});
+      initConsent();
+      initAnalytics();
+      acceptAll();
+      rejectNonEssential();
+      expect(reload).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(400);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not reload when nothing was ever loaded (rejecting on a first visit)", () => {
+      const reload = vi.spyOn(pageReloader, "reload").mockImplementation(() => {});
+      initConsent();
+      initAnalytics();
+      rejectNonEssential();
+      vi.advanceTimersByTime(1000);
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it("does not reload for an advertising-only change that never loaded GTM", () => {
+      const reload = vi.spyOn(pageReloader, "reload").mockImplementation(() => {});
+      initConsent();
+      initAnalytics();
+      saveConsent({ analytics: false, advertising: true });
+      saveConsent({ analytics: false, advertising: false });
+      vi.advanceTimersByTime(1000);
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it("defers to the next navigation when another tab withdrew (never yank a checkout)", () => {
+      const reload = vi.spyOn(pageReloader, "reload").mockImplementation(() => {});
+      initConsent();
+      initAnalytics();
+      acceptAll();
+      const now = Date.now();
+      localStorage.setItem(
+        CONSENT_STORAGE_KEY,
+        JSON.stringify({ v: 1, analytics: false, advertising: false, ts: now + 10, exp: now + 86_400_000 }),
+      );
+      window.dispatchEvent(new StorageEvent("storage", { key: CONSENT_STORAGE_KEY }));
+      vi.advanceTimersByTime(1000);
+      expect(reload).not.toHaveBeenCalled();
+      expect(consumePendingReload()).toBe(true);
+      expect(consumePendingReload()).toBe(false);
+    });
   });
 });

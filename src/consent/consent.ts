@@ -78,7 +78,9 @@ export function toSignals(choice: ConsentChoice | null): ConsentSignals {
 let state: StoredConsent | null = null;
 let initialised = false;
 let storageListenerAttached = false;
-const listeners = new Set<(c: StoredConsent | null) => void>();
+export type ConsentChangeSource = "local" | "remote";
+type ConsentListener = (c: StoredConsent | null, source: ConsentChangeSource) => void;
+const listeners = new Set<ConsentListener>();
 const openListeners = new Set<() => void>();
 
 function storage(): Storage | null {
@@ -140,7 +142,7 @@ function sameChoice(a: StoredConsent | null, b: StoredConsent | null): boolean {
 }
 
 /** Sets the in-memory state, tells Google, and notifies subscribers. */
-function apply(next: StoredConsent | null): void {
+function apply(next: StoredConsent | null, source: ConsentChangeSource = "local"): void {
   if (sameChoice(state, next)) return;
   state = next;
   gtag("consent", "update", toSignals(next));
@@ -148,7 +150,7 @@ function apply(next: StoredConsent | null): void {
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push({ event: "qq_consent_update" });
   }
-  listeners.forEach((fn) => fn(state));
+  listeners.forEach((fn) => fn(state, source));
 }
 
 /**
@@ -175,7 +177,7 @@ export function initConsent(): void {
     // Another tab changed (or cleared) the choice → follow it.
     window.addEventListener("storage", (e) => {
       if (e.key !== null && e.key !== CONSENT_STORAGE_KEY) return;
-      apply(readStored());
+      apply(readStored(), "remote");
     });
   }
 }
@@ -189,7 +191,7 @@ export function getConsent(): StoredConsent | null {
 export const hasAnalyticsConsent = (): boolean => state?.analytics === true;
 export const hasAdvertisingConsent = (): boolean => state?.advertising === true;
 
-export function subscribeConsent(fn: (c: StoredConsent | null) => void): () => void {
+export function subscribeConsent(fn: ConsentListener): () => void {
   listeners.add(fn);
   return () => {
     listeners.delete(fn);

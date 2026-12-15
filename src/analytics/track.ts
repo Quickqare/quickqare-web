@@ -55,6 +55,8 @@ const EVENTS: Record<string, EventDef> = {
       page_location: str(300, { pattern: /^https?:\/\/[^\s?#]+$/, noScan: true }),
       page_path: str(200, { pattern: /^\/[^\s?#]*$/, noScan: true }),
       page_title: str(120),
+      // Previous page (sanitised) or the external referrer's ORIGIN only.
+      page_referrer: str(300, { pattern: /^https?:\/\/[^\s?#]+$/, noScan: true }),
       page_sensitive: bool,
     },
     required: ["page_path"],
@@ -162,6 +164,8 @@ function checkValue(spec: Spec, value: unknown, path: string): string | null {
 function checkObject(schema: Schema, obj: Record<string, unknown>, path: string): string | null {
   for (const key of Object.keys(obj)) {
     if (!Object.prototype.hasOwnProperty.call(schema, key)) return `${path}.${key}: unknown parameter`;
+    // An explicit undefined means "clear this value" (GTM resets a data-layer key set to undefined).
+    if (obj[key] === undefined) continue;
     const err = checkValue(schema[key], obj[key], `${path}.${key}`);
     if (err) return err;
   }
@@ -212,25 +216,67 @@ export function track(event: string, params?: Record<string, unknown>): boolean 
 // Google tag must have send_page_view=false, otherwise every navigation counts twice.
 // It also supplies a sanitised page_location so booking ids never reach GA4.
 
-let lastPagePath: string | null = null;
+interface PageState {
+  path: string;
+  location?: string;
+  referrer?: string;
+}
+let current: PageState | null = null; // the page the visitor is on now (tracked or not)
+let sentPath: string | null = null; // the page we last SENT a view for
+let firstReferrer: string | undefined | null = null; // null = not computed yet
 
-/** Forget the last page so the next call re-sends (used when consent is granted mid-session). */
+/** Forget what was sent so the next call re-sends (consent granted again, or withdrawn). */
 export function resetPageViewDedupe(): void {
-  lastPagePath = null;
+  sentPath = null;
 }
 
+export function __resetPageStateForTests(): void {
+  current = null;
+  sentPath = null;
+  firstReferrer = null;
+}
+
+/** document.referrer reduced to something safe: internal → origin+path, external → origin only. */
+function landingReferrer(): string | undefined {
+  if (typeof document === "undefined" || !document.referrer) return undefined;
+  try {
+    const u = new URL(document.referrer);
+    if (!/^https?:$/.test(u.protocol)) return undefined;
+    if (typeof window !== "undefined" && u.origin === window.location.origin) return u.origin + sanitizePath(u.pathname);
+    return u.origin + "/";
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Records the current page and sends its page_view_spa (if analytics consent exists).
+ * Call it on EVERY route change, consent or not: the referrer chain must stay correct
+ * for a visitor who grants consent on their third page.
+ *
+ * Every push carries page_location, page_title, page_referrer and page_sensitive. A key
+ * with no value is sent as an explicit undefined, which makes GTM clear it — so a
+ * previous page's value can never leak into the next view.
+ */
 export function trackPageView(pathname: string, title: string): boolean {
   const path = sanitizePath(pathname);
-  if (path === lastPagePath) return false; // StrictMode double-effect, re-render, same-route nav
-  const params: Record<string, unknown> = {
-    page_path: path,
-    page_title: sanitizeTitle(title) || "QuickQare",
-    page_sensitive: isSensitivePath(path),
-  };
-  if (typeof window !== "undefined" && /^https?:$/.test(window.location.protocol)) {
-    params.page_location = window.location.origin + path;
+  if (!current || current.path !== path) {
+    if (firstReferrer === null) firstReferrer = landingReferrer();
+    const hasWindow = typeof window !== "undefined" && /^https?:$/.test(window.location.protocol);
+    current = {
+      path,
+      location: hasWindow ? window.location.origin + path : undefined,
+      referrer: current ? current.location : firstReferrer,
+    };
   }
-  const sent = track("page_view_spa", params);
-  if (sent) lastPagePath = path;
+  if (path === sentPath) return false; // StrictMode double-effect, re-render
+  const sent = track("page_view_spa", {
+    page_path: path,
+    page_location: current.location,
+    page_title: sanitizeTitle(title) || "QuickQare",
+    page_referrer: current.referrer,
+    page_sensitive: isSensitivePath(path),
+  });
+  if (sent) sentPath = path;
   return sent;
 }

@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom";
 import ConsentBanner from "./ConsentBanner";
 import AnalyticsRouteTracker from "../analytics/AnalyticsRouteTracker";
-import { resetPageViewDedupe } from "../analytics/track";
+import { __resetPageStateForTests, resetPageViewDedupe } from "../analytics/track";
 import {
   CONSENT_STORAGE_KEY,
   __resetConsentForTests,
@@ -22,6 +22,7 @@ beforeEach(() => {
   window.dataLayer = [];
   __resetConsentForTests();
   resetPageViewDedupe();
+  __resetPageStateForTests();
   vi.stubEnv("VITE_ANALYTICS_ENABLED", "true");
   initConsent();
 });

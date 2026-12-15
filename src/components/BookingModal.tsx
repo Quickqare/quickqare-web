@@ -592,7 +592,7 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
   };
 
   return (
-    <div data-clarity-mask="True" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
+    <div data-clarity-mask="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
       <div className="card w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
 
         {/* Header */}
