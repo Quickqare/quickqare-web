@@ -25,7 +25,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // there is no token in JS. We learn who the user is by asking the API.
   const refreshUser = useCallback(async () => {
     try {
-      const res = await client.get("/api/auth/me");
+      // `optional`: a visitor with no session gets 200 { user: null } instead of a 401 the browser would log as an
+      // error on every page. An expired or revoked session is still a 401. (An older API ignores the flag.)
+      const res = await client.get("/api/auth/me", { params: { optional: 1 } });
       setUser(res.data?.user ?? null);
     } catch {
       // 401 (no/invalid cookie) — treat as logged out.

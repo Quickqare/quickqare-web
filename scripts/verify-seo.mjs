@@ -67,6 +67,11 @@ async function main() {
     pages[p] = html;
   }
 
+  // Category tiles must stay real links: crawlers follow <a href>, they do not click buttons.
+  for (const p of Object.keys(pages).filter((x) => x.startsWith("/category/") || x === "/beauty-for-women")) {
+    ok(new RegExp(`<a\\b[^>]*href="${p}"`).test(pages["/"] ?? ""), `home page HTML links to ${p} with a real <a href>`);
+  }
+
   // ── every built page ───────────────────────────────────────────────────────
   section("prerendered pages");
   const all = (await readdir(DIR, { recursive: true })).filter((f) => f.endsWith(".html")).map((f) => f.replace(/\\/g, "/"));

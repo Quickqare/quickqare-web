@@ -68,13 +68,13 @@ const buildAcTemplate = (name: string, price: number, desc?: string): ServiceTem
   const base = safePrice(price, 499);
   return {
     heroTag: "INSTANT",
-    heroTitle: `${name} in 60 mins`,
+    heroTitle: `${name} at home`,
     heroSubtitle: `Starts at ₹${base}`,
     coverTitle: "QuickQare cover",
-    coverSubtitle: "Up to 30 days warranty on repair work",
+    coverSubtitle: "Clear pricing before work starts",
     highlights: [
-      "Preferred by customers for safe and proper AC setup",
-      "Original spares used only when required",
+      "AC installation, repair and servicing at home",
+      "Parts are replaced only when required",
       desc || "Transparent pricing before work starts",
     ],
     sections: [
@@ -113,11 +113,11 @@ const buildMehendiTemplate = (name: string, price: number, desc?: string): Servi
     heroTitle: `${name} at home`,
     heroSubtitle: `Starts at ₹${base}`,
     coverTitle: "QuickQare mehendi promise",
-    coverSubtitle: "Professional artists and hygienic cone application",
+    coverSubtitle: "Mehendi artists at your doorstep",
     highlights: [
       "Single artist or multi-artist booking support",
       "Choose one hand or both hands at checkout",
-      "Organic cone made from natural ingredients",
+      "Cone mehendi applied by the artist",
       "Book by length now, pick your design later. Choose from our artist's lookbook or share your own design when they arrive.",
       desc || "Bridal and festive mehendi with customizable design length",
     ],
@@ -149,12 +149,12 @@ const buildMehendiTemplate = (name: string, price: number, desc?: string): Servi
 const buildPlumbingTemplate = (name: string, price: number, desc?: string): ServiceTemplate => {
   const base = safePrice(price, 349);
   return {
-    heroTag: "TRUSTED",
-    heroTitle: `${name} by verified experts`,
+    heroTag: "PLUMBING",
+    heroTitle: `${name} at home`,
     heroSubtitle: `Starts at ₹${base}`,
     coverTitle: "QuickQare plumbing cover",
-    coverSubtitle: "Service guarantee with post-job support",
-    highlights: ["Leak, tap and drainage issues solved quickly", "Standardized materials and transparent billing", desc || "Skilled plumbing support for common home issues"],
+    coverSubtitle: "Transparent pricing before work starts",
+    highlights: ["Leak, tap and drainage services", "Transparent billing", desc || "Plumbing support for common home issues"],
     sections: [
       { key: "inspection-repair", title: "Inspection & repair", options: [
         { key: "tap-leak-repair", title: "Tap and leak repair",    price: base,        duration: "45 mins", description: "Fixing leakage, dripping taps and loose fittings." },
@@ -174,8 +174,8 @@ const buildElectricianTemplate = (name: string, price: number, desc?: string): S
     heroTitle: `${name} for home safety`,
     heroSubtitle: `Starts at ₹${base}`,
     coverTitle: "QuickQare electrical cover",
-    coverSubtitle: "Safe tools and verified electricians for every task",
-    highlights: ["Switchboard, fan and light repairs", "Load safety checks before installation", desc || "Certified electricians for reliable electrical work"],
+    coverSubtitle: "Electrical repairs and installations at home",
+    highlights: ["Switchboard, fan and light repairs", "Load safety checks before installation", desc || "Electrical repairs and installations for common home needs"],
     sections: [
       { key: "repairs", title: "Repairs", options: [
         { key: "switch-repair",      title: "Switch and socket repair", price: base,       duration: "30 mins", description: "Repair for sparking, loose points and faulty sockets." },
@@ -192,11 +192,11 @@ const buildFallbackTemplate = (name: string, price: number, desc?: string): Serv
   const base = safePrice(price, 399);
   return {
     heroTag: "QUICKQARE",
-    heroTitle: `${name} by verified partners`,
+    heroTitle: `${name} at home`,
     heroSubtitle: `Starts at ₹${base}`,
     coverTitle: "QuickQare standard support",
-    coverSubtitle: "Trusted experts, transparent pricing and on-time service",
-    highlights: ["Verified professionals", "Clear pricing before work starts", desc || "Book your service and schedule a convenient slot"],
+    coverSubtitle: "Transparent pricing and convenient scheduling",
+    highlights: ["Professional service providers", "Clear pricing before work starts", desc || "Book your service and schedule a convenient slot"],
     sections: [
       { key: "recommended", title: "Recommended options", options: [
         { key: "basic-option",   title: `${name} basic`,   price: base,       duration: "45 mins", description: `Basic ${name.toLowerCase()} support for common issues.` },
@@ -210,12 +210,12 @@ const buildCelebrationTemplate = (name: string, price: number, desc?: string): S
   const base = safePrice(price, 799);
   return {
     heroTag: "FESTIVE",
-    heroTitle: `${name} baked fresh for you`,
+    heroTitle: `${name} for your occasion`,
     heroSubtitle: `Starts at ₹${base}`,
     coverTitle: "QuickQare celebration promise",
-    coverSubtitle: "Freshly baked cakes, customized for every occasion",
+    coverSubtitle: "Cakes customised for your occasion",
     highlights: [
-      "Freshly baked to order by verified local bakers",
+      "Baked to order for your occasion",
       "Personalize with a custom name on cake and reference photo",
       "Go big, save big. Perfect for crowds.",
       desc || "Customizable flavours, tiers and add-ons for every celebration",

@@ -1,0 +1,180 @@
+# /etc/nginx/sites-enabled/quickqare-web — LIVE-MERGED CANDIDATE (Phase 4).  NOT APPLIED.
+# Built from the real production file read on 15 Dec 2026 (certbot-managed blocks kept verbatim) plus the Phase 3/4 web rules.
+# The API site (/etc/nginx/sites-enabled/quickqare-api) is NOT changed at all: no maintenance page, no WebSocket
+# header change, no http2, no body-size change. Those are separate, optional decisions (see README.md).
+#
+# Differences from the live file:
+#   * www.quickqare.in gets its own 443 block that answers 301 → https://quickqare.in (was: served the site on both names)
+#   * the apex block: prerendered pages, real 404/410, noindex on private routes, URL normalisation, /api/ answers 404,
+#     dot-files hidden, gzip, immutable caching for /assets /img, no-cache HTML  (was: try_files … /index.html for everything)
+#   * unchanged: TLS lines, the live headers snippet (quickqare-security-headers.conf, identical CSP), the port-80 redirect
+#     block, root path, certbot markers.
+# MUST be applied TOGETHER with the new release (see README.md): this file 404s paths of the old single-page build.
+
+server_tokens off;
+map_hash_bucket_size 128;
+map $uri $qq_redirect_to { default ""; include /etc/nginx/snippets/qq-redirects.map; }
+map $uri $qq_gone        { default 0;  include /etc/nginx/snippets/qq-gone.map; }
+
+server {
+    server_name www.quickqare.in;
+
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/quickqare.in/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/quickqare.in/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+
+    include snippets/quickqare-security-headers.conf;
+    return 301 https://quickqare.in$request_uri;
+}
+
+# ── Customer web app (quickqare.in) ──────────────────────────────────────────
+# Serves the prerendered site from /var/www/quickqare-web/dist (a symlink to releases/<id>, switched atomically).
+server {
+    server_name quickqare.in;
+
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/quickqare.in/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/quickqare.in/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+
+    root /var/www/quickqare-web/dist;
+    index index.html;
+    charset utf-8;
+
+    # ── SECURITY HEADERS (unchanged values; now a snippet because several locations need them) ──
+    include snippets/quickqare-security-headers.conf;
+
+    # ── compression ──────────────────────────────────────────────────────────
+    gzip on;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_proxied any;
+    gzip_types text/plain text/css text/xml application/xml application/json application/javascript image/svg+xml;
+
+    # ── canonical URL rules (rewrites run before location matching) ──────────
+    # Absolute targets: the redirect never depends on the Host header or port the request arrived with.
+    rewrite ^/(.+)/$ https://quickqare.in/$1 permanent;   # /terms/  → /terms   (query string carried over)
+    rewrite ^/index\.html$ https://quickqare.in/ permanent; # /index.html → /
+
+    # Curated decisions for URLs that used to exist (empty unless config/redirects.json has rules).
+    if ($qq_redirect_to) { return 301 https://quickqare.in$qq_redirect_to; }
+    if ($qq_gone)        { rewrite ^ /__gone last; }
+
+    # 410 Gone (status preserved, noindex) for permanently discontinued content listed in qq-gone.map.
+    location = /__gone {
+        internal;
+        include snippets/quickqare-security-headers.conf;
+        add_header X-Robots-Tag "noindex" always;
+        add_header Cache-Control "no-cache" always;
+        default_type text/html;
+        return 410 '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Removed | QuickQare</title><h1>This page has been permanently removed</h1><p><a href="/">QuickQare home page</a></p>';
+    }
+
+    # The API is NOT on this host: never answer /api/ with the website.
+    location ^~ /api/ {
+        default_type application/json;
+        add_header X-Robots-Tag "noindex" always;
+        return 404 '{"success":false,"message":"Not found"}';
+    }
+
+    # Dot-files (.release.json, .env, .git …) are never served; /.well-known/ (certificates, app links) is.
+    location ~ /\.(?!well-known/) {
+        return 404;
+    }
+    location ^~ /.well-known/ {
+        try_files $uri =404;
+    }
+
+    # ── content-hashed files: cache for a year ───────────────────────────────
+    location ^~ /assets/ {
+        access_log off;
+        include snippets/quickqare-security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+    location ^~ /img/ {
+        access_log off;
+        include snippets/quickqare-security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+    location ^~ /og/ {
+        include snippets/quickqare-security-headers.conf;
+        add_header Cache-Control "public, max-age=604800" always;
+        try_files $uri =404;
+    }
+    location = /favicon.svg {
+        include snippets/quickqare-security-headers.conf;
+        add_header Cache-Control "public, max-age=604800" always;
+    }
+
+    # ── crawler files ────────────────────────────────────────────────────────
+    location = /robots.txt {
+        default_type text/plain;
+        include snippets/quickqare-security-headers.conf;
+        add_header Cache-Control "public, max-age=3600" always;
+        try_files /robots.txt =404;
+    }
+    location = /sitemap.xml {
+        default_type application/xml;
+        include snippets/quickqare-security-headers.conf;
+        add_header Cache-Control "public, max-age=3600" always;
+        try_files /sitemap.xml =404;
+    }
+
+    # ── private / transactional screens: HTTP 200 (login gate in the app) but never indexed ──
+    location ~ ^/(cart|bookings|profile|complaints|referral)(/|$) {
+        include snippets/quickqare-security-headers.conf;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Cache-Control "no-cache" always;
+        try_files /app-shell.html =404;
+    }
+
+    # ── prerendered pages: /terms → terms.html, /category/ac → category/ac.html ──
+    location = / {
+        include snippets/quickqare-security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files /index.html =404;
+    }
+    location / {
+        include snippets/quickqare-security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri.html $uri =404;
+    }
+    # Direct requests for *.html are refused (one URL per page); try_files' internal redirect is allowed.
+    location ~ \.html$ {
+        internal;
+        include snippets/quickqare-security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # ── real 404 (status preserved, noindex) ─────────────────────────────────
+    error_page 404 /404.html;
+    location = /404.html {
+        internal;
+        include snippets/quickqare-security-headers.conf;
+        add_header X-Robots-Tag "noindex" always;
+        add_header Cache-Control "no-cache" always;
+    }
+}
+
+# ── unchanged from production (certbot-managed) ──────────────────────────────
+server {
+    if ($host = www.quickqare.in) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+
+    if ($host = quickqare.in) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+
+    listen 80;
+    server_name quickqare.in www.quickqare.in;
+    return 404; # managed by Certbot
+}

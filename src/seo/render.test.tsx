@@ -44,6 +44,25 @@ describe("prerendered pages (server render of the real app)", () => {
     expect(meta?.jsonLd?.[0]?.["@type"]).toBe("BreadcrumbList");
   });
 
+  it("AC page: options that are booked through a pop-up are also listed in the HTML, active ones only", async () => {
+    const opt = (id: string, name: string, price: number, description: string, extra: Partial<Service> = {}) =>
+      svc(id, name, AC, price, { description, subCategory: { _id: "sub1", name: "AC installation options" }, ...extra });
+    const list = [
+      svc("b1", "AC installation", AC, 1099),
+      opt("v1", "Split AC installation", 1599, "Indoor and outdoor units"),
+      opt("v2", "Window AC installation", 999, "Fitting and performance check"),
+      opt("v3", "Cassette AC installation", 2999, "Switched off by the admin", { isActive: false }),
+    ];
+    const { html } = await renderPage("/category/ac", { services: list, scope: ["ac"] });
+    expect(html).toMatch(/<h2[^>]*>AC installation options<\/h2>/);
+    expect(html).toMatch(/<h3[^>]*>Split AC installation<\/h3>/);
+    expect(html).toMatch(/<h3[^>]*>Window AC installation<\/h3>/);
+    expect(html).toContain("Indoor and outdoor units");
+    expect(html).toContain("1599");
+    expect(html).not.toContain("Cassette AC installation");
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+  });
+
   it("home page: category tiles are real links, no location overlay, no login state", async () => {
     const { html } = await renderPage("/", { services, scope: "all" });
     expect(html).toContain('href="/category/ac"');

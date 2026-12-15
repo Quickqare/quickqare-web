@@ -1,0 +1,240 @@
+name: Rebuild and deploy website
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# INERT BY DEFAULT. Every job is skipped unless the repository VARIABLE  WEB_DEPLOY_ENABLED  is set to "true"
+# (Settings → Secrets and variables → Actions → Variables). Review docs/phase-4-production-readiness.md first.
+#
+# What starts a rebuild
+#   • workflow_dispatch  – by hand, or by the backend when an admin changes services / categories / policies /
+#                          public settings (debounced there; authenticated with a fine-grained token).
+#   • schedule           – every six hours, as the safety net for a lost event.
+#   • push to main       – code changes go through the same checks and the same atomic release.
+# What never does: bookings, payments, customers, partner availability (the backend only notifies for admin edits of public content).
+#
+# Guarantees
+#   • One run at a time (concurrency group); a newer request waits, and only ONE waiting request is kept — bursts coalesce.
+#   • The build is STRICT: an API failure, a malformed/partial snapshot, a sudden >50 % drop in services, an invalid
+#     sitemap/canonical/redirect, a hydration error or an accessibility regression FAILS the run and nothing is deployed.
+#     The previous release keeps serving. No page is ever replaced by an incomplete or noindex version.
+#   • Identical content is not redeployed (scheduled runs usually do nothing).
+#   • Release directory + atomic switch + post-deploy health check + automatic rollback (deploy/web-release.sh).
+# ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Why (appears in the run title)"
+        required: false
+        default: "manual"
+      force:
+        description: "Deploy even if the content is identical to what is live"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Build and verify only; never deploy (safe rehearsal)"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 */6 * * *" # every six hours (UTC); minute 17 avoids the top-of-the-hour rush
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]
+
+run-name: "Website release (${{ github.event_name }}${{ inputs.reason && format(': {0}', inputs.reason) || '' }})"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-release
+  cancel-in-progress: false
+
+env:
+  SITE_URL: https://quickqare.in
+  WEB_ROOT: ${{ vars.WEB_DEPLOY_PATH || '/var/www/quickqare-web' }}
+
+jobs:
+  build:
+    if: ${{ vars.WEB_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      release_id: ${{ steps.rel.outputs.id }}
+      deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Release id
+        id: rel
+        run: echo "id=$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # SSH is needed in the build job only to READ what is live today (previous report + content hash), so the
+      # shrink guard and "nothing changed" decision compare against production, not against a guess.
+      - name: Prepare SSH (host key pinned, never trust-on-first-use)
+        env:
+          DO_SSH_KEY: ${{ secrets.DO_SSH_KEY }}
+          DO_KNOWN_HOSTS: ${{ secrets.DO_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DO_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DO_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+
+      - name: Fetch what is live (previous report + manifest)
+        env:
+          DO_HOST: ${{ secrets.DO_HOST }}
+          DO_USER: ${{ secrets.DO_USER }}
+        run: |
+          mkdir -p reports
+          SSH="ssh -i $HOME/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          scp -q -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$DO_USER@$DO_HOST:$WEB_ROOT/last-report.json" reports/previous-report.json || echo "no previous report (first release?)"
+          $SSH "$DO_USER@$DO_HOST" "cat '$WEB_ROOT/dist/.release.json'" > reports/live-release.json 2>/dev/null || echo '{}' > reports/live-release.json
+
+      - name: Cache optimised images
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .seo-cache/img
+            public/img
+          key: images-${{ hashFiles('scripts/optimize-images.mjs') }}-${{ github.run_id }}
+          restore-keys: images-${{ hashFiles('scripts/optimize-images.mjs') }}-
+
+      - name: Type check and unit tests
+        run: |
+          npx tsc --noEmit
+          npx vitest run
+
+      - name: Build (strict — fails on any API or content problem)
+        env:
+          SEO_STRICT: "1"
+          # The customer app reads its API address at BUILD time (src/api/client.ts). Without it the bundle would call
+          # /api on quickqare.in itself, which nginx answers with 404 — login, bookings and payments would all break.
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://api.quickqare.in' }}
+        run: npm run build:ci
+
+      - name: Verify the built site
+        run: |
+          npm run verify:seo
+          node scripts/serve-dist.mjs --dir dist --port 4181 &
+          SERVER=$!
+          trap 'kill $SERVER' EXIT
+          sleep 2
+          # The web host has no API; public pages must work (and hydrate) without it.
+          node scripts/verify-seo.mjs --dir dist --base http://127.0.0.1:4181
+          node scripts/verify-hydration.mjs --base http://127.0.0.1:4181
+          node scripts/verify-a11y.mjs --base http://127.0.0.1:4181
+
+      - name: Release manifest
+        env:
+          REASON: ${{ inputs.reason }}
+        run: node scripts/release-manifest.mjs --dir dist --id "${{ steps.rel.outputs.id }}" --sha "$GITHUB_SHA" --reason "${REASON:-${{ github.event_name }}}"
+
+      - name: Decide whether to deploy
+        id: decide
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          new=$(node -p "require('./dist/.release.json').contentHash")
+          live=$(node -p "require('./reports/live-release.json').contentHash || ''")
+          if [ "$FORCE" = "true" ] || [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$new" != "$live" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"; echo "Content differs from live (or forced): deploying."
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"; echo "Content identical to the live release: nothing to deploy."
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ steps.rel.outputs.id }}
+          path: |
+            dist
+            reports
+          retention-days: 14
+          include-hidden-files: true
+
+  deploy:
+    needs: build
+    # A dry run builds and verifies everything but never reaches the server-changing job.
+    if: ${{ needs.build.outputs.deploy == 'true' && inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Optional human gate: add required reviewers to the "production" environment to approve every release.
+    environment: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (for deploy/*.sh only)
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ needs.build.outputs.release_id }}
+
+      - name: Prepare SSH
+        env:
+          DO_SSH_KEY: ${{ secrets.DO_SSH_KEY }}
+          DO_KNOWN_HOSTS: ${{ secrets.DO_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DO_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DO_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload and activate the release
+        env:
+          DO_HOST: ${{ secrets.DO_HOST }}
+          DO_USER: ${{ secrets.DO_USER }}
+          RELEASE_ID: ${{ needs.build.outputs.release_id }}
+          MIGRATE: ${{ vars.WEB_DEPLOY_MIGRATE || '0' }}
+        run: |
+          set -euo pipefail
+          SSH_OPTS="-i $HOME/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          REMOTE="$DO_USER@$DO_HOST"
+          # The management script travels with the commit that was tested.
+          ssh $SSH_OPTS "$REMOTE" "mkdir -p '$WEB_ROOT/bin'"
+          scp -q $SSH_OPTS deploy/web-release.sh "$REMOTE:$WEB_ROOT/bin/web-release.sh"
+          ssh $SSH_OPTS "$REMOTE" "chmod 755 '$WEB_ROOT/bin/web-release.sh' && WEB_ROOT='$WEB_ROOT' '$WEB_ROOT/bin/web-release.sh' prepare '$RELEASE_ID'"
+          rsync -az --delete -e "ssh $SSH_OPTS" dist/ "$REMOTE:$WEB_ROOT/releases/$RELEASE_ID.incoming/"
+          # Validates the upload, then switches the live site atomically. A refusal leaves production untouched.
+          ssh $SSH_OPTS "$REMOTE" "WEB_ROOT='$WEB_ROOT' MIGRATE='$MIGRATE' '$WEB_ROOT/bin/web-release.sh' activate '$RELEASE_ID'"
+
+      - name: Health check (roll back automatically on failure)
+        env:
+          DO_HOST: ${{ secrets.DO_HOST }}
+          DO_USER: ${{ secrets.DO_USER }}
+        run: |
+          SSH_OPTS="-i $HOME/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          REMOTE="$DO_USER@$DO_HOST"
+          sleep 3
+          if bash deploy/web-healthcheck.sh "$SITE_URL"; then
+            scp -q $SSH_OPTS reports/seo-report.json "$REMOTE:$WEB_ROOT/last-report.json"
+            exit 0
+          fi
+          echo "::error::Health check failed — rolling back"
+          ssh $SSH_OPTS "$REMOTE" "WEB_ROOT='$WEB_ROOT' '$WEB_ROOT/bin/web-release.sh' rollback"
+          sleep 3
+          bash deploy/web-healthcheck.sh "$SITE_URL" || echo "::error::Site is unhealthy even after rollback — investigate immediately"
+          exit 1
+
+      # OFF unless the repository variable INDEXNOW_ENABLED is 'true'. Runs only after the health check passed, and
+      # can never fail the deployment. See docs/indexnow.md.
+      - name: Notify IndexNow
+        if: ${{ vars.INDEXNOW_ENABLED == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          DO_HOST: ${{ secrets.DO_HOST }}
+          DO_USER: ${{ secrets.DO_USER }}
+          INDEXNOW_ENABLED: "true"
+        run: |
+          SSH_OPTS="-i $HOME/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          REMOTE="$DO_USER@$DO_HOST"
+          STATE="$RUNNER_TEMP/indexnow-state.json"
+          scp -q $SSH_OPTS "$REMOTE:$WEB_ROOT/indexnow-state.json" "$STATE" || { echo "::warning::No IndexNow baseline on the server (see docs/indexnow.md); nothing sent"; exit 0; }
+          before=$(sha256sum "$STATE")
+          node scripts/indexnow.mjs --state "$STATE" --send
+          if [ "$(sha256sum "$STATE")" != "$before" ]; then
+            scp -q $SSH_OPTS "$STATE" "$REMOTE:$WEB_ROOT/indexnow-state.json"
+          fi

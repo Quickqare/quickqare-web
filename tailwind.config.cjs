@@ -9,7 +9,7 @@ module.exports = {
         ink:            "rgb(var(--color-ink) / <alpha-value>)",
         surface:        "#FFFFFF",
         bg:             "rgb(var(--color-bg) / <alpha-value>)",
-        muted:          "#6B7280",
+        muted:          "#5B6472", // AA: 5.5:1 on #F5F5F5 (the old #6B7280 was 4.4:1)
         border:         "#E5E7EB",
       },
       fontFamily: {

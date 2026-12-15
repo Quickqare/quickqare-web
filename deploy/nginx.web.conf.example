@@ -1,3 +1,7 @@
+# ⚠ SUPERSEDED (Phase 4): use deploy/nginx/quickqare.conf.candidate — it covers the API host too, keeps the live security
+# headers/CSP verbatim, and was validated with a real nginx 1.30.7 (deploy/nginx/test/run-nginx-tests.mjs).
+# This earlier draft was never run through nginx -t and is kept only for history.
+#
 # ──────────────────────────────────────────────────────────────────────────────
 # quickqare.in — web host (Phase 3 SEO / rendering / performance)           EXAMPLE
 #

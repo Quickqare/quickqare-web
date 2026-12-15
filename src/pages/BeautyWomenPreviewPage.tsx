@@ -105,7 +105,7 @@ function FaceWaxingOptionsPage({ services, onClose, onAdd }: { services: Service
                   <div className="relative aspect-[3/2] overflow-hidden rounded-xl bg-gray-50">
                     {image ? <PhotoViewer photos={[image]} alt={`${area.label} waxing`}><OptimizedImg src={image} alt={`${area.label} waxing`} className="h-full w-full object-cover" loading="lazy" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /></PhotoViewer> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service?.category)} size={46} color="#D1D5DB" /></div>}
                     <div className="absolute left-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-[10px] font-extrabold text-primary shadow-sm">{String(index + 1).padStart(2, "0")}</div>
-                    {area.key === "full-face" ? <span className="absolute right-2.5 top-2.5 rounded-full bg-primary px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-white">Complete</span> : null}
+                    {area.key === "full-face" ? <span className="absolute right-2.5 top-2.5 rounded-full bg-primary-dark px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-white">Complete</span> : null}
                   </div>
                   <h2 className="mt-4 text-base font-extrabold text-ink">{area.label} waxing</h2>
                   <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted">{area.note}</p>
@@ -344,7 +344,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
   return (
     <main className="bg-bg min-h-screen pb-16">
       <div className="max-w-6xl mx-auto px-4 py-6">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink mb-4 transition">
+        <Link to="/" className="inline-flex items-center gap-1.5 py-1 text-sm text-muted hover:text-ink mb-4 transition">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
           All Categories
         </Link>
@@ -359,11 +359,11 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
 
         <div className="bg-white rounded-2xl border border-border p-4 mb-5 shadow-sm">
           <p className="text-[11px] font-bold text-primary uppercase tracking-widest mb-1">QuickQare beauty promise</p>
-          <p className="text-xs text-muted mb-2.5">Personal care made easy, with trusted professionals at your doorstep.</p>
+          <p className="text-xs text-muted mb-2.5">Personal care made easy, with professional service providers at your doorstep.</p>
           <ul className="space-y-1.5">
             <li className="flex items-start gap-2 text-xs text-ink"><span className="text-primary mt-0.5 shrink-0">✓</span>Salon and self-care services at home</li>
             <li className="flex items-start gap-2 text-xs text-ink"><span className="text-primary mt-0.5 shrink-0">✓</span>Clear prices, durations and service details</li>
-            <li className="flex items-start gap-2 text-xs text-ink"><span className="text-primary mt-0.5 shrink-0">✓</span>Book in minutes with QuickQare</li>
+            <li className="flex items-start gap-2 text-xs text-ink"><span className="text-primary mt-0.5 shrink-0">✓</span>Book online with QuickQare</li>
           </ul>
         </div>
 
@@ -409,7 +409,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
                           <button type="button" key={`options-${card.title}`} onClick={() => setActiveOptions({ title: card.title, services: card.services })} className="text-left bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col group">
                             <div className="relative w-full aspect-[3/2] bg-gray-50 overflow-hidden shrink-0">
                               {image ? <PhotoViewer photos={[image]} alt={card.title}><OptimizedImg src={image} alt={card.title} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" /></PhotoViewer> : <div className="h-full flex items-center justify-center"><CategoryIcon slug={catSlug(first.category)} size={52} color="#D1D5DB" /></div>}
-                              <div className="absolute top-3 right-3 rounded-full bg-primary text-white text-[10px] font-bold px-2.5 py-1">{card.services.length} options</div>
+                              <div className="absolute top-3 right-3 rounded-full bg-primary-dark text-white text-[10px] font-bold px-2.5 py-1">{card.services.length} options</div>
                             </div>
                             <div className="p-3 flex flex-col flex-1"><h3 className="font-bold text-ink text-[13px] tracking-tight leading-snug">{card.title}</h3><p className="text-[11px] text-muted mt-1">Choose from {card.services.length} services</p><div className="flex items-center justify-between pt-2 border-t border-border mt-auto"><div><span className="text-[10px] text-muted">from </span><span className="font-extrabold text-ink text-sm">₹{Math.min(...card.services.map((service) => service.price))}</span></div><span className="text-primary text-xs font-bold">View →</span></div></div>
                           </button>

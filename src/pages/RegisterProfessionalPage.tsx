@@ -61,8 +61,10 @@ export default function RegisterProfessionalPage() {
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div>
-              <label className="text-xs font-semibold text-muted mb-1.5 block">Your name (optional)</label>
+              <label htmlFor="pro-name" className="text-xs font-semibold text-muted mb-1.5 block">Your name (optional)</label>
               <input
+                id="pro-name"
+                autoComplete="name"
                 className="input"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -72,8 +74,10 @@ export default function RegisterProfessionalPage() {
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-muted mb-1.5 block">Phone number</label>
+              <label htmlFor="pro-phone" className="text-xs font-semibold text-muted mb-1.5 block">Phone number</label>
               <input
+                id="pro-phone"
+                autoComplete="tel"
                 className="input"
                 type="tel"
                 value={phone}

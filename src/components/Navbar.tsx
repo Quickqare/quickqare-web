@@ -32,7 +32,7 @@ export default function Navbar({ onLoginClick }: Props) {
 
         {/* Desktop nav */}
         <div className="hidden md:flex items-center gap-6">
-          <Link to="/" className={`text-sm transition ${active("/")}`}>Home</Link>
+          <Link to="/" className={`text-sm transition py-1.5 ${active("/")}`}>Home</Link>
           {user && <Link to="/bookings" className={`text-sm transition ${active("/bookings")}`}>My Bookings</Link>}
           {user && <Link to="/profile" className={`text-sm transition ${active("/profile")}`}>Profile</Link>}
         </div>
@@ -47,7 +47,7 @@ export default function Navbar({ onLoginClick }: Props) {
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-9H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
           </svg>
           {cartCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-primary text-white text-[9px] font-bold leading-4 text-center">
+            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-primary-dark text-white text-[9px] font-bold leading-4 text-center">
               {cartCount > 99 ? "99+" : cartCount}
             </span>
           )}
@@ -57,7 +57,7 @@ export default function Navbar({ onLoginClick }: Props) {
         <div className="hidden md:flex items-center gap-3 min-w-[88px] justify-end">
           {loading ? null : user ? (
             <>
-              <span className="text-sm text-white/50 max-w-[120px] truncate">
+              <span className="text-sm text-white/60 max-w-[120px] truncate">
                 {user.name?.split(" ")[0] || user.phone}
               </span>
               <button
@@ -87,7 +87,7 @@ export default function Navbar({ onLoginClick }: Props) {
             <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-9H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
             </svg>
-            {cartCount > 0 && <span className="absolute top-0 right-0 min-w-4 h-4 px-1 rounded-full bg-primary text-white text-[9px] font-bold leading-4 text-center">{cartCount > 99 ? "99+" : cartCount}</span>}
+            {cartCount > 0 && <span className="absolute top-0 right-0 min-w-4 h-4 px-1 rounded-full bg-primary-dark text-white text-[9px] font-bold leading-4 text-center">{cartCount > 99 ? "99+" : cartCount}</span>}
           </button>
           <button
             className="p-2 text-white/70 hover:text-white"
@@ -131,7 +131,7 @@ export default function Navbar({ onLoginClick }: Props) {
           {loading ? null : user ? (
             <button
               onClick={() => { logout(); setMenuOpen(false); }}
-              className="text-sm text-white/50 text-left"
+              className="text-sm text-white/60 text-left"
             >
               Logout
             </button>

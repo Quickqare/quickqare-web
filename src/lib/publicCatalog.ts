@@ -51,3 +51,25 @@ export function projectService(s: Service): Service {
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out as unknown as Service;
 }
+
+const SERVICE_PUBLIC_FIELDS = [
+  "_id", "name", "price", "description", "imageUrl", "webImageUrl", "subCategory", "duration", "isActive", "isHighlighted",
+  "highlightOrder", "minLeadDays", "cancellationPolicyType", "cancellationTiers", "sinceBookingTiers", "cancellationGrace",
+  "webMedia360", "webAutoSlideEnabled", "webAutoSlideSeconds", "faceWaxingAreaImages", "updatedAt",
+] as const;
+
+/**
+ * Allow-list of what may be written into public HTML for a service on category/beauty pages: exactly what those pages
+ * render or the cart needs. Anything else the API returns (commission, pricing rules, learned durations, skill tiers,
+ * popularity scores, platform-fee overrides …) is internal and never leaves the build. A new API field is therefore
+ * private by default.
+ */
+export function publicService(s: Service): Service {
+  const cat = typeof s.category === "object" && s.category
+    ? { _id: s.category._id, name: s.category.name, slug: s.category.slug, imageUrl: s.category.imageUrl, webImageUrl: s.category.webImageUrl }
+    : s.category;
+  const out: Record<string, unknown> = { category: cat };
+  const src = s as unknown as Record<string, unknown>;
+  for (const k of SERVICE_PUBLIC_FIELDS) if (src[k] !== undefined) out[k] = src[k];
+  return out as unknown as Service;
+}

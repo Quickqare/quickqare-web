@@ -609,7 +609,7 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
                 : `${items.length} services · ₹${basePrice.toLocaleString("en-IN")}`}
             </p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-ink text-2xl leading-none ml-4">×</button>
+          <button onClick={onClose} className="text-gray-500 hover:text-ink text-2xl leading-none ml-4">×</button>
         </div>
 
         {step === "paying" ? (
@@ -746,7 +746,7 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
                       disabled={!isAvailable}
                       className={`py-2 px-2 rounded-lg border transition flex flex-col items-center justify-center gap-0.5 ${
                         isSelected
-                          ? "border-primary bg-primary text-white"
+                          ? "border-primary bg-primary-dark text-white"
                           : isAvailable
                           ? "border-border text-ink hover:border-primary"
                           : "border-border bg-gray-50 cursor-not-allowed"
@@ -896,7 +896,7 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
                       onClick={() => setAddressLabel(label)}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-medium transition ${
                         addressLabel === label
-                          ? "border-primary bg-primary text-white"
+                          ? "border-primary bg-primary-dark text-white"
                           : "border-border text-ink hover:border-primary"
                       }`}
                     >

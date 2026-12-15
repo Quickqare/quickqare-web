@@ -94,7 +94,7 @@ export default function LoginModal({ onClose }: Props) {
               {step === "details" && "Just a few details to get you started"}
             </p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-ink transition text-2xl leading-none">×</button>
+          <button onClick={onClose} className="text-gray-500 hover:text-ink transition text-2xl leading-none">×</button>
         </div>
 
         {/* Phone step */}

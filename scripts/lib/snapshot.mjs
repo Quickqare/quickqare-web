@@ -11,6 +11,9 @@ import path from "node:path";
 
 const MAX_STALE_MS = 24 * 60 * 60 * 1000;
 export const CACHE = path.resolve(".seo-cache/snapshot.json");
+let RETRY_DELAY_MS = 400;
+/** Tests only. */
+export const __setRetryDelay = (ms) => { RETRY_DELAY_MS = ms; };
 const warn = (...a) => console.warn("[snapshot] WARNING:", ...a);
 
 async function getJson(url, tries = 3) {
@@ -25,7 +28,7 @@ async function getJson(url, tries = 3) {
       return await res.json();
     } catch (e) {
       last = e;
-      await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+      await new Promise((r) => setTimeout(r, RETRY_DELAY_MS * (i + 1)));
     }
   }
   throw last;
@@ -64,7 +67,7 @@ async function fetchSnapshot(API) {
   return snap;
 }
 
-export async function loadSnapshot({ API, OFFLINE }) {
+export async function loadSnapshot({ API, OFFLINE, ALLOW_CACHE = true }) {
   if (!OFFLINE) {
     const live = await fetchSnapshot(API);
     const complete = live.services && live.appConfig && Object.keys(live.policies).length === 4;
@@ -74,7 +77,8 @@ export async function loadSnapshot({ API, OFFLINE }) {
       return { snap: live, source: "live" };
     }
     // Partial live data: fill the gaps from a recent cache, never from an old one.
-    if (existsSync(CACHE)) {
+    // Strict/CI builds never fill gaps from an old copy: a partial API answer must stop the build, not be patched.
+    if (ALLOW_CACHE && existsSync(CACHE)) {
       const cached = JSON.parse(await readFile(CACHE, "utf8"));
       const age = Date.now() - Date.parse(cached.generatedAt);
       if (age < MAX_STALE_MS) {

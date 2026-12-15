@@ -76,9 +76,11 @@
 }
 
 @layer components {
+  /* White text on the brand green #22A06B is 3.3:1 (fails WCAG AA); the palette's deeper green (--color-primary-dark,
+     #15803D) is 5.0:1. Fills that carry white text use it; the bright green stays for graphics and dark surfaces. */
   .btn-primary {
-    @apply bg-primary text-white font-semibold px-6 py-3 rounded-xl
-           hover:bg-primary-dark active:scale-95 transition-all duration-150
+    @apply bg-primary-dark text-white font-semibold px-6 py-3 rounded-xl
+           hover:bg-[#14532D] active:scale-95 transition-all duration-150
            disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn-mehendi {
@@ -101,4 +103,26 @@
   .badge {
     @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold;
   }
+}
+
+/* ── Accessibility (WCAG 2.2 AA) ─────────────────────────────────────────────────────────────── */
+/* Brand-green TEXT on light surfaces: #22A06B is 3.3:1 on white. Use the palette's deeper green there, keep the
+   bright green on dark surfaces (6:1 on #0A0A0A, where the deeper green would be only 3.9:1). */
+html .text-primary { color: rgb(var(--color-primary-dark) / var(--tw-text-opacity, 1)); }
+html :is(.bg-ink, .bg-\[\#0A0A0A\], .bg-\[\#141414\], .bg-\[\#17261f\], nav, footer, .qq-on-dark) .text-primary {
+  color: rgb(var(--color-primary) / var(--tw-text-opacity, 1));
+}
+/* A visible keyboard focus indicator everywhere (3:1 against both the white and the black surfaces). */
+/* !important: components use `focus:outline-none` for their own styling; keyboard users still always get an indicator. */
+:focus-visible {
+  outline: 2px solid rgb(var(--color-primary-dark)) !important;
+  outline-offset: 2px;
+}
+:is(.bg-ink, .bg-\[\#0A0A0A\], .bg-\[\#141414\], nav, footer, .qq-on-dark) :focus-visible {
+  outline-color: #ffffff !important;
+}
+#main-content:focus-visible { outline: none !important; } /* programmatic target of the skip link, not a control */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

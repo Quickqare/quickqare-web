@@ -5,7 +5,7 @@
 import type { EmbeddedData, PolicyType, PublicPolicy } from "../data/publicData";
 import { POLICY_TYPES } from "../data/publicData";
 import { groupIntoCategories, toUrlSlug, type Service } from "../lib/catalog";
-import { beautyCategories, lastModified, projectService, publicCategories } from "../lib/publicCatalog";
+import { beautyCategories, lastModified, projectService, publicCategories, publicService } from "../lib/publicCatalog";
 import { POLICY_PAGES, type PolicyPath } from "../seo/pages";
 import { SITE_ORIGIN, canonicalPath } from "../seo/site";
 
@@ -53,7 +53,7 @@ export function planSite(s: Snapshot): { pages: PlannedPage[]; problems: string[
   const beautyServices = beauty.flatMap((c) => c.services);
   pages.push({
     path: "/beauty-for-women", file: fileForPath("/beauty-for-women"),
-    data: { ...base, ...(beautyServices.length ? { services: beautyServices, scope: [...beauty.map((c) => toUrlSlug(c)), "beauty"] } : {}) },
+    data: { ...base, ...(beautyServices.length ? { services: beautyServices.map(publicService), scope: [...beauty.map((c) => toUrlSlug(c)), "beauty"] } : {}) },
     degraded: beautyServices.length ? undefined : "no beauty services",
     lastmod: lastModified(beautyServices),
   });
@@ -62,7 +62,7 @@ export function planSite(s: Snapshot): { pages: PlannedPage[]; problems: string[
     const slug = toUrlSlug(cat);
     pages.push({
       path: "/category/" + slug, file: fileForPath("/category/" + slug),
-      data: { ...base, services: cat.services, scope: [slug] },
+      data: { ...base, services: cat.services.map(publicService), scope: [slug] },
       lastmod: lastModified(cat.services),
     });
   }

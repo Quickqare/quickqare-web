@@ -1,5 +1,7 @@
 # Phase 3 — deployment checklist (nothing here has been applied)
 
+> **Superseded in part by `phase-4-production-readiness.md`**: the nginx file is now `deploy/nginx/quickqare.conf.candidate` (validated with a real nginx 1.30.7), deployment is versioned/atomic through `deploy/web-release.sh` and the GitHub workflow, and the build report is `reports/seo-report.json` (no longer inside `dist/`). The Search Console / Bing / verification tables below remain valid.
+
 Nothing below was done by the implementation: no commit, push, deploy, production nginx change, DNS change, GTM publish or Clarity activation. Order matters.
 
 ## 0. Before you deploy — decisions only the owner can make
@@ -11,9 +13,9 @@ Nothing below was done by the implementation: no commit, push, deploy, productio
 
 ## 1. Deploy order
 
-1. **Build** on the droplet or CI: `npm ci && npm run build` (runs images → tsc → client → SSR → prerender). Read the log: `[prerender] wrote 12 pages …`, `problems: []` in `dist/seo-report.json`. If it prints `emitted as noindex`, stop and find out why before publishing.
+1. **Build** on the droplet or CI: `npm ci && npm run build` (runs images → tsc → client → SSR → prerender). Read the log: `[prerender] wrote 12 pages …`, `problems: []` in `reports/seo-report.json`. If it prints `emitted as noindex`, stop and find out why before publishing.
 2. **Verify the build** before it goes live: `npm run verify:seo` (must print `… checks passed`).
-3. **Install the nginx snippet and server blocks** from `deploy/nginx.web.conf.example` (keep your current CSP line; analytics CSP additions stay as described in `nginx-csp-change.md`):
+3. **Install the nginx snippet and server blocks** from `deploy/nginx/quickqare.conf.candidate` (keep your current CSP line; analytics CSP additions stay as described in `nginx-csp-change.md`):
    * `sudo nginx -t` — **mandatory; this file was never run through nginx**.
    * Keep the old config as `…conf.bak`; `sudo systemctl reload nginx`.
 4. **Copy `dist/` to `/var/www/quickqare-web/dist`** (rsync into a new directory then switch a symlink, so a half-copied site is never served and rollback is one command).
@@ -69,6 +71,6 @@ Run the same verifier against the live site: `node scripts/verify-seo.mjs --dir 
 
 ## 6. Ongoing
 
-* Re-run `npm run verify:seo` in CI after every build. `dist/seo-report.json` lists every page, whether it is indexable, and any problem.
+* Re-run `npm run verify:seo` in CI after every build. `reports/seo-report.json` lists every page, whether it is indexable, and any problem.
 * Re-measure Lighthouse/PageSpeed after deploy; compare with `phase-3c-performance.md`.
 * Next SEO phases (not started): service-level pages, Kolkata location pages (need verified coverage data), Google Business Profile, reviews (real ones only), `Service`/`LocalBusiness` structured data.

@@ -164,6 +164,53 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
     updateQuantity(svc._id, Math.max(acQuantity(svc) - 1, 0));
   };
 
+  // One bookable AC option. Used both in the picker (short label) and in the on-page list (full name as a heading,
+  // so options like "Split AC installation" are part of the page's HTML and not only of a pop-up).
+  const renderVariantRow = (v: Service, label: string, Label: "p" | "h3") => {
+    const vImg = v.webImageUrl?.trim() || v.imageUrl?.trim() || "";
+    return (
+      <div
+        key={v._id}
+        className="flex items-start gap-3 bg-white border border-border rounded-xl p-3.5 hover:border-primary transition"
+      >
+        <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-100 shrink-0">
+          {vImg ? (
+            <OptimizedImg
+              src={vImg}
+              alt={v.name}
+              sizes={SIZES_THUMB}
+              className="w-full h-full object-cover"
+              onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center">
+              <CategoryIcon slug={catSlug(v.category)} size={26} color="#D1D5DB" />
+            </div>
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <Label className="font-semibold text-ink text-sm">{label}</Label>
+          {v.description && (
+            <p className={`text-xs text-muted mt-0.5 ${Label === "p" ? "line-clamp-2" : ""}`}>{v.description}</p>
+          )}
+          <p className="text-xs font-bold text-ink mt-1">
+            ₹{v.price}
+            {v.duration && <span className="text-muted font-normal"> · {v.duration} min</span>}
+          </p>
+        </div>
+        {acQuantity(v) > 0 ? (
+          <div className="flex items-center border border-primary rounded-lg overflow-hidden shrink-0 self-center">
+            <button type="button" aria-label={`Remove one ${v.name}`} onClick={() => removeAcItem(v)} className="w-7 h-8 flex items-center justify-center text-primary font-bold text-base hover:bg-primary/10 transition">−</button>
+            <span className="px-1.5 min-w-[1.75rem] text-center text-xs font-bold text-ink">{acQuantity(v)}</span>
+            <button type="button" aria-label={`Add one more ${v.name}`} onClick={() => addAcItem(v, true)} disabled={acQuantity(v) >= getAcQuantityCap(v.name, true)} className="w-7 h-8 flex items-center justify-center text-primary font-bold text-base hover:bg-primary/10 transition disabled:opacity-30">+</button>
+          </div>
+        ) : (
+          <button type="button" aria-label={`Add ${v.name}`} onClick={() => addAcItem(v, true)} className="shrink-0 self-center text-xs font-bold text-primary border border-primary rounded-lg px-4 py-2 hover:bg-primary hover:text-white transition">Add</button>
+        )}
+      </div>
+    );
+  };
+
   const handleBookClick = (svc: Service) => {
     // Cakes open the customizer (flavour / tiers / add-ons / name) first.
     if (isCakeService(svc)) {
@@ -312,7 +359,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
           {/* Back link */}
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink mb-4 transition"
+            className="inline-flex items-center gap-1.5 py-1 text-sm text-muted hover:text-ink mb-4 transition"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/>
@@ -420,7 +467,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
                           {svc.subCategory.name}
                         </span>
                       )}
-                      <h3 className="font-bold text-ink text-[13px] tracking-tight leading-snug mb-0.5">{svc.name}</h3>
+                      <h2 className="font-bold text-ink text-[13px] tracking-tight leading-snug mb-0.5">{svc.name}</h2>
                       {svc.description && (
                         <p className="text-[11px] text-muted line-clamp-2 leading-relaxed flex-1 mb-2">{svc.description}</p>
                       )}
@@ -498,6 +545,23 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
               })}
             </div>
           )}
+
+          {/* Every bookable AC option, listed on the page itself. */}
+          {isAcCat && catServices.map((base) => {
+            const options = getVariantsFor(base).filter((v) => v.isActive !== false);
+            if (options.length === 0) return null;
+            return (
+              <section key={`options-${base._id}`} className="mt-8">
+                <h2 className="text-[17px] font-extrabold text-ink tracking-tight">{`${base.name} options`}</h2>
+                <p className="text-xs text-muted mt-0.5 mb-3">
+                  {base.name.toLowerCase().includes("repair") ? "Choose the issue you're facing" : "Choose a type"}
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {options.map((v) => renderVariantRow(v, v.name, "h3"))}
+                </div>
+              </section>
+            );
+          })}
         </div>
       </div>
 
@@ -587,58 +651,13 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
               </div>
               <button
                 onClick={() => setAcPicker(null)}
-                className="text-gray-400 hover:text-ink text-2xl leading-none shrink-0"
+                className="text-gray-500 hover:text-ink text-2xl leading-none shrink-0"
               >
                 ×
               </button>
             </div>
             <div className="p-4 space-y-3">
-              {acPicker.variants.map((v) => {
-                const vImg = v.webImageUrl?.trim() || v.imageUrl?.trim() || "";
-                return (
-                  <div
-                    key={v._id}
-                    className="flex items-start gap-3 border border-border rounded-xl p-3.5 hover:border-primary transition"
-                  >
-                    <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-100 shrink-0">
-                      {vImg ? (
-                        <OptimizedImg
-                          src={vImg}
-                          alt={v.name}
-                          sizes={SIZES_THUMB}
-                          className="w-full h-full object-cover"
-                          onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <CategoryIcon slug={catSlug(v.category)} size={26} color="#D1D5DB" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-ink text-sm">
-                        {variantShortLabel(v.name, acPicker.base.name)}
-                      </p>
-                      {v.description && (
-                        <p className="text-xs text-muted mt-0.5 line-clamp-2">{v.description}</p>
-                      )}
-                      <p className="text-xs font-bold text-ink mt-1">
-                        ₹{v.price}
-                        {v.duration && <span className="text-muted font-normal"> · {v.duration} min</span>}
-                      </p>
-                    </div>
-                    {acQuantity(v) > 0 ? (
-                      <div className="flex items-center border border-primary rounded-lg overflow-hidden shrink-0 self-center">
-                        <button type="button" onClick={() => removeAcItem(v)} className="w-7 h-8 flex items-center justify-center text-primary font-bold text-base hover:bg-primary/10 transition">−</button>
-                        <span className="px-1.5 min-w-[1.75rem] text-center text-xs font-bold text-ink">{acQuantity(v)}</span>
-                        <button type="button" onClick={() => addAcItem(v, true)} disabled={acQuantity(v) >= getAcQuantityCap(v.name, true)} className="w-7 h-8 flex items-center justify-center text-primary font-bold text-base hover:bg-primary/10 transition disabled:opacity-30">+</button>
-                      </div>
-                    ) : (
-                      <button onClick={() => addAcItem(v, true)} className="shrink-0 self-center text-xs font-bold text-primary border border-primary rounded-lg px-4 py-2 hover:bg-primary hover:text-white transition">Add</button>
-                    )}
-                  </div>
-                );
-              })}
+              {acPicker.variants.map((v) => renderVariantRow(v, variantShortLabel(v.name, acPicker.base.name), "p"))}
             </div>
           </div>
         </div>

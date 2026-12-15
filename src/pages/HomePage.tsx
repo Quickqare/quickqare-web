@@ -7,7 +7,7 @@ import { CategoryIcon, catConfigKey, WomenSalonIcon } from "../components/Catego
 import { GroupedCategory, Service, toUrlSlug, useServices } from "../lib/catalog";
 import OptimizedImg, { SIZES_THUMB } from "../components/OptimizedImg";
 import { isBeautyCategoryName, isCelebrationCategoryLike } from "../lib/publicCatalog";
-import { SavedLocation, getSavedLocation, persistLocation, geocodePosition, getSavedLocationLabel } from "../lib/location";
+import { SavedLocation, persistLocation, geocodePosition, getSavedLocationLabel } from "../lib/location";
 import { safeExternalUrl } from "../lib/safeUrl";
 
 type Props = { onLoginClick: () => void };
@@ -37,7 +37,7 @@ const DEFAULT_BANNER_SLIDES: {
   {
     badge: "QuickQare",
     title: "Home services, sorted.",
-    subtitle: "AC care, mehendi, plumbing & more — booked in minutes, at your door in hours.",
+    subtitle: "AC care, mehendi, plumbing & more — booked online and done at your door.",
     cta: "Explore services",
     gradient: "linear-gradient(115deg,#053826 0%,#0c6b49 52%,#17a06a 100%)",
     glow: "radial-gradient(closest-side, rgba(255,255,255,.28), rgba(255,255,255,0) 72%)",
@@ -45,8 +45,8 @@ const DEFAULT_BANNER_SLIDES: {
   },
   {
     badge: "Why QuickQare",
-    title: "Verified pros. 2-hour response.",
-    subtitle: "Background-checked experts, secure payments and upfront pricing — every booking.",
+    title: "Professional service providers.",
+    subtitle: "Secure online payments and upfront pricing on every booking.",
     cta: "See how it works",
     gradient: "linear-gradient(115deg,#07100c 0%,#0e2019 55%,#123f2d 100%)",
     glow: "radial-gradient(closest-side, rgba(23,160,106,.4), rgba(23,160,106,0) 72%)",
@@ -55,7 +55,7 @@ const DEFAULT_BANNER_SLIDES: {
   {
     badge: "Festive ready",
     title: "Bridal mehendi, at home.",
-    subtitle: "Organic cones and intricate designs — choose your length and number of hands at checkout.",
+    subtitle: "Intricate designs — choose your length and number of hands at checkout.",
     cta: "Book mehendi",
     gradient: "linear-gradient(115deg,#4e1a0e 0%,#8a3714 55%,#c06a22 100%)",
     glow: "radial-gradient(closest-side, rgba(255,214,170,.4), rgba(255,214,170,0) 72%)",
@@ -101,16 +101,16 @@ const BannerMotif = ({ kind }: { kind: BannerMotifKind }) => {
 const STEPS = [
   { n: "1", title: "Choose a Service", desc: "Browse categories and pick what you need." },
   { n: "2", title: "Book a Slot", desc: "Select your preferred date and time." },
-  { n: "3", title: "Expert Arrives", desc: "A verified professional arrives at your door." },
+  { n: "3", title: "Provider Arrives", desc: "A professional service provider arrives at your door." },
 ];
 
 // ─── Location prompt modal ─────────────────────────────────────────────────────
-// Shown on first visit (no saved location — not dismissible) and when the
-// header's location pill is clicked (`onClose` provided — dismissible). Both
-// paths persist the FULL location record (pincode/coords via GPS geocoding or
+// Opened only from the header's location pill, and always dismissible: public
+// services and prices are browsable without a location, and booking asks for
+// (and validates) the pincode itself. It persists the FULL location record (pincode/coords via GPS geocoding or
 // a validated pincode), never just a display label: a label-only "save" here
 // once let the header show a new city while bookings kept using the old one.
-function LocationPromptModal({ onDone, onClose }: { onDone: (loc: SavedLocation) => void; onClose?: () => void }) {
+function LocationPromptModal({ onDone, onClose }: { onDone: (loc: SavedLocation) => void; onClose: () => void }) {
   const [step, setStep] = useState<"prompt" | "detecting" | "manual">("prompt");
   const [pincodeInput, setPincodeInput] = useState("");
   const [error, setError] = useState("");
@@ -173,15 +173,13 @@ function LocationPromptModal({ onDone, onClose }: { onDone: (loc: SavedLocation)
       <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="relative bg-[#0A0A0A] px-6 pt-6 pb-5 text-center">
-          {onClose && (
-            <button
-              onClick={onClose}
-              aria-label="Close"
-              className="absolute top-3 right-3 w-8 h-8 flex items-center justify-center text-white/50 hover:text-white text-2xl leading-none transition"
-            >
-              ×
-            </button>
-          )}
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute top-3 right-3 w-8 h-8 flex items-center justify-center text-white/60 hover:text-white text-2xl leading-none transition"
+          >
+            ×
+          </button>
           <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center mx-auto mb-3">
             <svg className="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -190,7 +188,7 @@ function LocationPromptModal({ onDone, onClose }: { onDone: (loc: SavedLocation)
             </svg>
           </div>
           <h2 className="text-white font-bold text-lg">Where should we serve you?</h2>
-          <p className="text-white/50 text-sm mt-1">We'll show services available in your area</p>
+          <p className="text-white/60 text-sm mt-1">We'll show services available in your area</p>
         </div>
 
         <div className="px-6 py-5 space-y-3">
@@ -203,7 +201,7 @@ function LocationPromptModal({ onDone, onClose }: { onDone: (loc: SavedLocation)
             <>
               <button
                 onClick={handleGps}
-                className="w-full flex items-center justify-center gap-2.5 bg-primary text-white font-semibold rounded-xl py-3 text-sm hover:bg-primary/90 transition"
+                className="w-full flex items-center justify-center gap-2.5 bg-primary-dark text-white font-semibold rounded-xl py-3 text-sm hover:bg-primary/90 transition"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="3" strokeWidth="2"/>
@@ -214,7 +212,7 @@ function LocationPromptModal({ onDone, onClose }: { onDone: (loc: SavedLocation)
 
               <div className="flex items-center gap-2">
                 <div className="flex-1 h-px bg-gray-100" />
-                <span className="text-xs text-gray-400">or</span>
+                <span className="text-xs text-gray-500">or</span>
                 <div className="flex-1 h-px bg-gray-100" />
               </div>
 
@@ -223,6 +221,7 @@ function LocationPromptModal({ onDone, onClose }: { onDone: (loc: SavedLocation)
                   type="text"
                   inputMode="numeric"
                   maxLength={6}
+                  aria-label="Pincode (6 digits)"
                   placeholder="Enter 6-digit pincode"
                   value={pincodeInput}
                   onChange={(e) => { setPincodeInput(e.target.value.replace(/\D/g, "")); setError(""); }}
@@ -279,11 +278,6 @@ export default function HomePage({ onLoginClick }: Props) {
   const [banners, setBanners] = useState<any[]>([]);
   const [bannerIndex, setBannerIndex] = useState(0);
   const { emergency, defaultBannerEnabled, homeIconAnimationEnabled, homeIconAnimation, homeTheme } = useAppConfig();
-  // Opened after mount for first-time visitors only: it is never part of the prerendered HTML (a full-screen
-  // overlay in the static page would hide the content from users and crawlers alike).
-  const [showLocationPrompt, setShowLocationPrompt] = useState(false);
-  useEffect(() => { if (!getSavedLocation()) setShowLocationPrompt(true); }, []);
-
   // Ref on the "Popular Services" heading so the promo banner CTA can scroll to it.
   const servicesRef = useRef<HTMLDivElement | null>(null);
 
@@ -403,7 +397,6 @@ export default function HomePage({ onLoginClick }: Props) {
   // A service result deep-links into its category page, which scrolls to the
   // service card (or opens the variant picker for nested options).
   const serviceHref = (svc: Service, cat: GroupedCategory) => `/category/${toUrlSlug(cat)}?service=${svc._id}`;
-  const openService = (svc: Service, cat: GroupedCategory) => navigate(serviceHref(svc, cat));
 
   // Admin banner click target — the admin-chosen service (deep-links into its
   // category page like a search result), when it exists and is bookable.
@@ -419,15 +412,6 @@ export default function HomePage({ onLoginClick }: Props) {
 
   return (
     <>
-      {showLocationPrompt && (
-        <LocationPromptModal
-          onDone={(savedLoc) => {
-            loc.applyLocation(savedLoc);
-            setShowLocationPrompt(false);
-          }}
-        />
-      )}
-
       {/* ── Black header ── */}
       <div className="bg-[#0A0A0A] px-4 pt-5 pb-5">
         <div className="max-w-6xl mx-auto">
@@ -444,7 +428,7 @@ export default function HomePage({ onLoginClick }: Props) {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-white font-bold text-base tracking-tight leading-tight">
-                  {loc.locationText}
+                  {loc.locationText || "Select your location"}
                 </span>
                 <ChevronDown size={10} color="white"/>
               </div>
@@ -452,19 +436,20 @@ export default function HomePage({ onLoginClick }: Props) {
           </button>
 
           {/* Search bar */}
-          <div className="flex items-center gap-3 bg-[#1C1C1C] rounded-xl px-4 h-12">
+          <div className="flex items-center gap-3 bg-[#1C1C1C] rounded-xl px-4 h-12 focus-within:ring-2 focus-within:ring-white">
             <svg className="w-4 h-4 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
             </svg>
             <input
               type="text"
+              aria-label="Search services"
               placeholder="Search services…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="flex-1 bg-transparent text-white text-sm placeholder-gray-500 focus:outline-none"
+              className="h-full flex-1 bg-transparent text-white text-sm placeholder-gray-500 focus:outline-none"
             />
             {search && (
-              <button onClick={() => setSearch("")} className="text-gray-500 hover:text-white">
+              <button type="button" aria-label="Clear search" onClick={() => setSearch("")} className="flex h-6 w-6 items-center justify-center text-gray-500 hover:text-white">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
                 </svg>
@@ -518,13 +503,9 @@ export default function HomePage({ onLoginClick }: Props) {
                     className={`absolute inset-0 transition-opacity duration-700 ${i === bannerIndex ? "opacity-100" : "opacity-0"}`}
                   >
                     {svcTarget ? (
-                      <button
-                        type="button"
-                        onClick={() => openService(svcTarget.svc, svcTarget.cat)}
-                        className="block w-full h-full text-left"
-                      >
+                      <Link to={serviceHref(svcTarget.svc, svcTarget.cat)} className="block w-full h-full text-left">
                         {inner}
-                      </button>
+                      </Link>
                     ) : href ? (
                       <a href={href} target="_blank" rel="noopener noreferrer" className="block w-full h-full">
                         {inner}
@@ -538,9 +519,14 @@ export default function HomePage({ onLoginClick }: Props) {
                   {banners.map((_, i) => (
                     <button
                       key={i}
+                      type="button"
                       onClick={() => setBannerIndex(i)}
-                      className={`w-1.5 h-1.5 rounded-full transition-all ${i === bannerIndex ? "bg-white w-4" : "bg-white/50"}`}
-                    />
+                      aria-label={`Show banner ${i + 1}`}
+                      aria-current={i === bannerIndex ? "true" : undefined}
+                      className="flex h-6 min-w-6 items-center justify-center"
+                    >
+                      <span className={`block h-1.5 rounded-full transition-all ${i === bannerIndex ? "bg-white w-4" : "bg-white/50 w-1.5"}`} />
+                    </button>
                   ))}
                 </div>
               )}
@@ -609,12 +595,17 @@ export default function HomePage({ onLoginClick }: Props) {
               {/* dots */}
               <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[4] flex gap-1.5">
                 {DEFAULT_BANNER_SLIDES.map((_, i) => (
+                  /* 24×24 px hit area (WCAG 2.2 target size); the visible dot stays small. */
                   <button
                     key={i}
+                    type="button"
                     onClick={() => setBannerIndex(i)}
                     aria-label={`Show slide ${i + 1}`}
-                    className={`h-[7px] rounded-full transition-all ${i === (bannerIndex % DEFAULT_BANNER_SLIDES.length) ? "w-5 bg-white" : "w-[7px] bg-white/50"}`}
-                  />
+                    aria-current={i === (bannerIndex % DEFAULT_BANNER_SLIDES.length) ? "true" : undefined}
+                    className="flex h-6 min-w-6 items-center justify-center"
+                  >
+                    <span className={`block h-[7px] rounded-full transition-all ${i === (bannerIndex % DEFAULT_BANNER_SLIDES.length) ? "w-5 bg-white" : "w-[7px] bg-white/50"}`} />
+                  </button>
                 ))}
               </div>
             </div>
@@ -651,7 +642,7 @@ export default function HomePage({ onLoginClick }: Props) {
                         <CategoryIcon slug={cat.slug} size={26} color="#0A0A0A" />
                       </div>
                     </div>
-                    <span className="text-[11px] font-bold text-center leading-tight tracking-tight text-[#6B7280] group-hover:text-ink transition-colors">
+                    <span className="text-[11px] font-bold text-center leading-tight tracking-tight text-muted group-hover:text-ink transition-colors">
                       {cat.name.charAt(0).toUpperCase() + cat.name.slice(1)}
                     </span>
                   </CatLink>
@@ -675,7 +666,7 @@ export default function HomePage({ onLoginClick }: Props) {
                           <CategoryIcon slug="beauty" size={26} color="#0A0A0A" />
                         </div>
                       </div>
-                      <span className="text-[11px] font-bold text-center leading-tight tracking-tight text-[#6B7280] group-hover:text-ink transition-colors">
+                      <span className="text-[11px] font-bold text-center leading-tight tracking-tight text-muted group-hover:text-ink transition-colors">
                         Beauty
                       </span>
                     </Link>
@@ -689,10 +680,10 @@ export default function HomePage({ onLoginClick }: Props) {
           {!search && (
             <div className="flex gap-2.5 mt-5 overflow-x-auto pb-1 scrollbar-none">
               {[
-                { icon: "✓", label: "Verified Pros" },
-                { icon: "⚡", label: "2hr Response" },
+                { icon: "✓", label: "Professional service providers" },
+                { icon: "⚡", label: "Convenient service scheduling" },
                 { icon: "🔒", label: "Secure Pay" },
-                { icon: "★", label: "4.8 Rated" },
+                { icon: "★", label: "Quality-focused home services" },
               ].map((t) => (
                 <div key={t.label} className="flex items-center gap-1.5 shrink-0 bg-white border border-gray-100 rounded-full px-3.5 py-1.5 shadow-sm">
                   <span className="text-primary text-xs font-bold">{t.icon}</span>
@@ -996,7 +987,7 @@ export default function HomePage({ onLoginClick }: Props) {
           {!user && !search && (
             <div className="mt-8 bg-ink rounded-3xl p-7 text-center shadow-[0_8px_40px_rgba(0,0,0,0.14)]">
               <p className="text-white font-bold text-lg mb-1">Ready to book?</p>
-              <p className="text-white/50 text-sm mb-4">Login with your phone and book in under a minute.</p>
+              <p className="text-white/60 text-sm mb-4">Login with your phone and book in under a minute.</p>
               <button onClick={onLoginClick} className="btn-primary px-8">
                 Get Started — It's Free
               </button>
@@ -1005,8 +996,7 @@ export default function HomePage({ onLoginClick }: Props) {
         </div>
       </div>
 
-      {/* ── Location picker modal (header pill) — same GPS/pincode flow as the
-          first-run prompt, so changing location here re-persists the full
+      {/* ── Location picker modal (header pill) — GPS or pincode. Changing location here re-persists the full
           record (pincode/coords) and re-scopes the catalog, not just the
           header text. ── */}
       {loc.showPicker && (

@@ -116,9 +116,16 @@ function AppInner() {
 
   return (
     <>
+      {/* Keyboard users can jump past the header. Visible only while focused. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       <Navbar onLoginClick={() => setShowLogin(true)} />
       <RouteSeo />
-      <div className="pt-14">
+      <div className="pt-14 focus-visible:outline-none" id="main-content" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<PAGES.home onLoginClick={() => setShowLogin(true)} />} />
           <Route path="/beauty-for-women" element={<PAGES.beauty onLoginClick={() => setShowLogin(true)} />} />

@@ -85,10 +85,10 @@ export default function ContactUsPage() {
       </div>
 
       <div className="mt-8 flex flex-wrap gap-4 text-sm text-muted">
-        <Link to="/complaints/new" className="hover:text-primary transition-colors underline underline-offset-2">
+        <Link to="/complaints/new" className="inline-block py-1 hover:text-primary transition-colors underline underline-offset-2">
           File a complaint
         </Link>
-        <Link to="/register-professional" className="hover:text-primary transition-colors underline underline-offset-2">
+        <Link to="/register-professional" className="inline-block py-1 hover:text-primary transition-colors underline underline-offset-2">
           Register as a Professional
         </Link>
       </div>

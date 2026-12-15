@@ -33,6 +33,8 @@ const SSR = path.resolve(opt("ssr", "dist-ssr"));
 const API = (opt("api", process.env.SEO_API_BASE || "https://api.quickqare.in")).replace(/\/+$/, "");
 const STRICT = flag("strict") || process.env.SEO_STRICT === "1";
 const OFFLINE = flag("offline");
+const REPORT = path.resolve(opt("report", "reports/seo-report.json"));
+const PREVIOUS = opt("previous", "");
 
 const log = (...a) => console.log("[prerender]", ...a);
 const warn = (...a) => console.warn("[prerender] WARNING:", ...a);
@@ -81,11 +83,25 @@ async function main() {
   const manifestPath = path.join(OUT, ".vite", "manifest.json");
   if (existsSync(manifestPath)) manifest = JSON.parse(await readFile(manifestPath, "utf8"));
 
-  const { snap, source } = await loadSnapshot({ API, OFFLINE });
+  const { snap: rawSnap, source } = await loadSnapshot({ API, OFFLINE, ALLOW_CACHE: !STRICT });
+
+  // Validate BEFORE rendering anything. A strict (CI) build stops here and the last good release stays live.
+  let previous = null;
+  if (PREVIOUS && existsSync(PREVIOUS)) {
+    try { const p = JSON.parse(await readFile(PREVIOUS, "utf8")); previous = { services: p.snapshot?.services, publicCategories: p.snapshot?.publicCategories, sitemapUrls: p.sitemapUrls }; } catch { warn("previous report unreadable; shrink guard skipped"); }
+  }
+  const checked = server.validateSnapshot(rawSnap, previous);
+  for (const w of checked.warnings) warn(w);
+  for (const e of checked.errors) console.error("[prerender] snapshot error:", e);
+  if (STRICT && checked.errors.length) {
+    console.error("[prerender] --strict: snapshot rejected; nothing was written");
+    process.exit(1);
+  }
+  const snap = checked.cleaned;
   log(`snapshot: ${source}; services=${snap.services?.length ?? 0}; policies=${Object.keys(snap.policies).join(",") || "none"}; appConfig=${snap.appConfig ? "yes" : "no"}`);
 
   const { pages, problems } = server.planSite(snap);
-  const report = { generatedAt: snap.generatedAt, source, api: API, problems: [...problems], pages: [], shells: [] };
+  const report = { generatedAt: snap.generatedAt, source, api: API, problems: [...problems, ...checked.errors.map((e) => "snapshot: " + e)], warnings: checked.warnings, snapshot: checked.stats, pages: [], shells: [] };
   const grouped = snap.services ? server.groupIntoCategories(snap.services) : null;
 
   for (const page of pages) {
@@ -124,10 +140,24 @@ async function main() {
   const entries = server.sitemapEntries(pages, (p) => report.pages.find((r) => r.path === p.path)?.indexable === true);
   await writeFile(path.join(OUT, "sitemap.xml"), server.sitemapXml(entries));
   report.sitemapUrls = entries.map((e) => e.loc);
+  if (previous?.sitemapUrls) report.removedUrls = previous.sitemapUrls.filter((u) => !report.sitemapUrls.includes(u));
+
+  // Curated redirects / 410s → nginx maps (validated: only genuinely equivalent targets, no chains, no home-page catch-all).
+  const rulesFile = path.resolve("config/redirects.json");
+  const rules = existsSync(rulesFile) ? JSON.parse(await readFile(rulesFile, "utf8")) : [];
+  const rv = server.validateRedirects(rules, report.pages.filter((p) => p.indexable).map((p) => p.path));
+  for (const e of rv.errors) report.problems.push("redirects: " + e);
+  if (report.removedUrls?.length) for (const u of report.removedUrls) { const p = new URL(u).pathname; if (!rv.rules.some((r) => r.from === p)) report.warnings.push(`${u} was in the previous sitemap and is gone: it will answer 404 (add a redirect/410 rule only if justified)`); }
+  const maps = server.renderNginxMaps(rv.rules);
+  await mkdir(path.join(path.dirname(REPORT), "nginx"), { recursive: true });
+  await writeFile(path.join(path.dirname(REPORT), "nginx", "qq-redirects.map"), maps.redirects);
+  await writeFile(path.join(path.dirname(REPORT), "nginx", "qq-gone.map"), maps.gone);
 
   // Housekeeping: the Vite manifest is a build input only.
   await rm(path.join(OUT, ".vite"), { recursive: true, force: true });
-  await writeFile(path.join(OUT, "seo-report.json"), JSON.stringify(report, null, 2));
+  // The report is a build artefact, NOT part of the published site.
+  await mkdir(path.dirname(REPORT), { recursive: true });
+  await writeFile(REPORT, JSON.stringify(report, null, 2));
 
   log(`wrote ${pages.length} pages + ${report.shells.length} shells + sitemap (${entries.length} URLs) in ${Date.now() - t0} ms`);
   for (const p of report.problems) warn(p);

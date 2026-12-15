@@ -72,14 +72,14 @@ export default function Footer() {
               <span className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-white text-sm font-bold">Q</span>
               QuickQare
             </Link>
-            <p className="mt-3 text-sm text-white/45 leading-relaxed max-w-[240px]">
-              Trusted home services — AC care, mehendi, celebrations & more, booked in minutes.
+            <p className="mt-3 text-sm text-white/60 leading-relaxed max-w-[240px]">
+              Home services — AC care, mehendi & more, booked online.
             </p>
           </div>
 
           {/* Company */}
           <div>
-            <h3 className="text-white font-semibold text-sm mb-4">Company</h3>
+            <h2 className="text-white font-semibold text-sm mb-4">Company</h2>
             <ul className="space-y-3">
               <li><Link to="/terms" className={LINK_CLASS}>Terms &amp; Conditions</Link></li>
               <li><Link to="/privacy-policy" className={LINK_CLASS}>Privacy Policy</Link></li>
@@ -95,7 +95,7 @@ export default function Footer() {
 
           {/* For customers */}
           <div>
-            <h3 className="text-white font-semibold text-sm mb-4">For customers</h3>
+            <h2 className="text-white font-semibold text-sm mb-4">For customers</h2>
             <ul className="space-y-3">
               <li><Link to="/" className={LINK_CLASS}>Browse services</Link></li>
               <li><Link to="/bookings" className={LINK_CLASS}>My bookings</Link></li>
@@ -107,7 +107,7 @@ export default function Footer() {
 
           {/* For professionals */}
           <div>
-            <h3 className="text-white font-semibold text-sm mb-4">For professionals</h3>
+            <h2 className="text-white font-semibold text-sm mb-4">For professionals</h2>
             <ul className="space-y-3">
               <li><Link to="/register-professional" className={LINK_CLASS}>Register as a professional</Link></li>
             </ul>
@@ -116,7 +116,7 @@ export default function Footer() {
           {/* Social */}
           {activeSocialLinks.length > 0 && (
             <div>
-              <h3 className="text-white font-semibold text-sm mb-4">Follow us</h3>
+              <h2 className="text-white font-semibold text-sm mb-4">Follow us</h2>
               <div className="flex flex-wrap items-center gap-2.5">
                 {activeSocialLinks.map(({ key, url, Icon, label }) => (
                   <a
@@ -137,10 +137,10 @@ export default function Footer() {
         </div>
 
         <div className="mt-12 pt-6 border-t border-white/10 text-center md:text-left">
-          <p className="text-xs text-white/45 mb-2">
+          <p className="text-xs text-white/60 mb-2">
             QuickQare is a brand of {LEGAL_NAME}.
           </p>
-          <span className="text-xs text-white/35">
+          <span className="text-xs text-white/55">
             © {new Date().getFullYear()} QuickQare. All rights reserved.
           </span>
         </div>

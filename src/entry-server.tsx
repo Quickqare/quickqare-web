@@ -18,6 +18,9 @@ export { resolveRoute, ROUTE_POLICIES } from "./seo/routes";
 export { groupIntoCategories } from "./lib/catalog";
 export { SITE_ORIGIN, canonicalPath } from "./seo/site";
 export { projectService } from "./lib/publicCatalog";
+export { validateRedirects, renderNginxMaps } from "./seo/redirects";
+export { validateSnapshot } from "./prerender/validate";
+export type { PreviousRelease } from "./prerender/validate";
 
 /** Renders one URL with its page data. Sequential use only (the stores are module-level, like in the browser). */
 export async function renderPage(url: string, data: EmbeddedData): Promise<{ html: string; meta: import("./seo/meta").PageMeta | null; lcp?: HeadCollector["lcp"] }> {

@@ -839,7 +839,7 @@ export default function BookingStatusPage() {
           <div className="card w-full max-w-md p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-ink">Partner's Estimate</h3>
-              <button onClick={() => setShowEstimate(false)} className="text-gray-400 hover:text-ink text-2xl leading-none">×</button>
+              <button onClick={() => setShowEstimate(false)} className="text-gray-500 hover:text-ink text-2xl leading-none">×</button>
             </div>
             <div className="space-y-2 mb-4">
               {booking.estimateItems.map((item, i) => (

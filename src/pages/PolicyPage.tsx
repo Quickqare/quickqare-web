@@ -115,7 +115,7 @@ export default function PolicyPage() {
             <Link
               key={t}
               to={`/${POLICY_PATH[t]}`}
-              className="hover:text-primary transition-colors underline underline-offset-2"
+              className="inline-block py-1 hover:text-primary transition-colors underline underline-offset-2"
             >
               {POLICY_META[t].title}
             </Link>

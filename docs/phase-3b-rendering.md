@@ -33,7 +33,7 @@ npm run build
 2. **Plan** (`src/prerender/plan.ts`, pure, unit-tested): which pages exist, which data each embeds, which are indexable.
 3. **Render** each page with `renderToString` inside `<StaticRouter>` — the real `Root` component.
 4. **Write** `terms.html`, `category/ac.html`, … (no `dir/index.html`, so nginx never needs a trailing-slash redirect), each with its own `<head>` (title, description, canonical, robots, Open Graph, JSON-LD), the rendered markup in `#root[data-prerendered]`, the page's data as `<script type="application/json" id="__QQ_DATA__">` and `<link rel="modulepreload">` for its page chunk (+ a preload of its LCP picture).
-5. Also writes `404.html` and `app-shell.html` (client-only shells carrying `noindex`), `sitemap.xml`, and `seo-report.json` (every page, indexability, lastmod, problems).
+5. Also writes `404.html` and `app-shell.html` (client-only shells carrying `noindex`), `sitemap.xml`, and `reports/seo-report.json` (a build artefact, not published) (every page, indexability, lastmod, problems).
 
 ### Hydration
 
@@ -65,7 +65,7 @@ Category tiles, the Beauty tile, Highlights and search results were `<button onC
 |---|---|
 | Normal | prerendered snapshot paints first, live data replaces it (catalog refresh runs when the browser is idle, ≤ 3 s, so a 250 KB response does not compete with first paint) |
 | API down while browsing | public pages keep their content (tested: `/api` returning 404 → home, categories, beauty, policies, contact all render, no error boxes). Policy pages keep the build-time text with its own "Last updated" date instead of an error. |
-| API down **at build time** | live data is used if possible; otherwise a snapshot < 24 h old fills the gap (logged); otherwise the affected pages are emitted **noindex and left out of the sitemap**, and listed in `seo-report.json`. `--strict` (or `SEO_STRICT=1`) makes the build fail instead. Nothing is invented: no placeholder policy, no price, no availability. |
+| API down **at build time** | live data is used if possible; otherwise a snapshot < 24 h old fills the gap (logged); otherwise the affected pages are emitted **noindex and left out of the sitemap**, and listed in `reports/seo-report.json` (a build artefact, not published). `--strict` (or `SEO_STRICT=1`) makes the build fail instead. Nothing is invented: no placeholder policy, no price, no availability. |
 | Stale data | every policy page shows the policy's own `updatedAt`. Prices/availability on prerendered pages are refreshed live in the browser; location-specific availability (pincode) is never baked in. |
 
 Today's check (build log): services 100, 4/4 policies, app-config OK, `problems: []`.
