@@ -1,9 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { useConsent } from "../consent/useConsent";
 import { isAnalyticsEnabled } from "./config";
 import { trackPageView } from "./track";
-import { consumePendingReload, pageReloader } from "./vendors";
+import { syncVendorsForRoute } from "./vendors";
 
 /**
  * One page_view_spa per route change (initial load, back and forward included).
@@ -17,17 +17,11 @@ import { consumePendingReload, pageReloader } from "./vendors";
 export default function AnalyticsRouteTracker() {
   const { pathname } = useLocation();
   const analytics = useConsent()?.analytics === true;
-  const lastPath = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isAnalyticsEnabled()) return;
-    const navigated = lastPath.current !== null && lastPath.current !== pathname;
-    lastPath.current = pathname;
-    // Analytics was withdrawn in another tab: finish the tear-down at the next navigation.
-    if (navigated && consumePendingReload()) {
-      pageReloader.reload();
-      return;
-    }
+    // Gate Google measurement for THIS route first (off on sensitive routes), then record the view.
+    syncVendorsForRoute(pathname);
     trackPageView(pathname, document.title);
   }, [pathname, analytics]);
 

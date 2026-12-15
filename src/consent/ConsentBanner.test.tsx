@@ -36,7 +36,7 @@ describe("ConsentBanner", () => {
     mount();
     expect(banner()).not.toBeNull();
     expect(screen.getByRole("dialog", { name: /privacy choices/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Accept all" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Accept analytics" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reject non-essential" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Manage preferences" })).toBeTruthy();
   });
@@ -52,12 +52,20 @@ describe("ConsentBanner", () => {
     expect(screen.getByRole("dialog").getAttribute("aria-modal")).toBe("false");
   });
 
-  it("Accept all grants, persists, and hides", () => {
+  it("Accept analytics grants, persists, and hides", () => {
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept analytics" }));
     expect(hasAnalyticsConsent()).toBe(true);
     expect(banner()).toBeNull();
-    expect(JSON.parse(localStorage.getItem(CONSENT_STORAGE_KEY)!).advertising).toBe(true);
+    expect(JSON.parse(localStorage.getItem(CONSENT_STORAGE_KEY)!).advertising).toBe(false); // no advertising choice exists in the GA4-only rollout
+  });
+
+  it("offers no advertising option and says no advertising cookies are used", () => {
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Manage preferences" }));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2); // essential + analytics
+    expect(screen.queryByText(/Advertising/)).toBeNull();
+    expect(banner()!.textContent).toMatch(/do not use advertising/i);
   });
 
   it("Reject non-essential denies and hides", () => {
@@ -71,10 +79,9 @@ describe("ConsentBanner", () => {
   it("Manage → toggle only analytics → Save", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Manage preferences" }));
-    const [essential, analytics, advertising] = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    const [essential, analytics] = screen.getAllByRole("checkbox") as HTMLInputElement[];
     expect(essential.checked && essential.disabled).toBe(true);
     expect(analytics.checked).toBe(false);
-    expect(advertising.checked).toBe(false);
     fireEvent.click(analytics);
     fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
     expect(getConsent()).toMatchObject({ analytics: true, advertising: false });
@@ -83,17 +90,16 @@ describe("ConsentBanner", () => {
 
   it("stays hidden for a returning visitor and reopens from the footer link with current choices", () => {
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept analytics" }));
     act(() => openConsentPreferences());
     expect(banner()).not.toBeNull();
-    const [, analytics, advertising] = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    const [, analytics] = screen.getAllByRole("checkbox") as HTMLInputElement[];
     expect(analytics.checked).toBe(true);
-    expect(advertising.checked).toBe(true);
   });
 
   it("withdraws consent from the reopened panel", () => {
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept analytics" }));
     act(() => openConsentPreferences());
     fireEvent.click(screen.getByRole("button", { name: "Reject non-essential" }));
     expect(hasAnalyticsConsent()).toBe(false);
@@ -111,7 +117,7 @@ describe("ConsentBanner", () => {
 
   it("Escape closes a reopened panel without changing the choice; focus moves in", () => {
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept analytics" }));
     act(() => openConsentPreferences());
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: /privacy choices/i }));
     fireEvent.keyDown(document, { key: "Escape" });
@@ -150,7 +156,7 @@ describe("ConsentBanner", () => {
   it("uses touch-sized controls and stacks on narrow screens", () => {
     mount();
     for (const b of screen.getAllByRole("button")) expect(b.className).toMatch(/min-h-\[44px\]/);
-    const row = screen.getByRole("button", { name: "Accept all" }).parentElement!;
+    const row = screen.getByRole("button", { name: "Accept analytics" }).parentElement!;
     expect(row.className).toMatch(/flex-col/);
     expect(row.className).toMatch(/sm:flex-row/);
     // Sits below modals (z-50) so it can never cover the booking/login sheets.
@@ -168,7 +174,7 @@ describe("page-view tracking with consent", () => {
     );
     const { rerender } = render(tree);
     expect(pageViews()).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept analytics" }));
     expect(pageViews()).toHaveLength(1);
     rerender(tree);
     expect(pageViews()).toHaveLength(1);

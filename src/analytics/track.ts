@@ -10,7 +10,7 @@
 // are refused here on purpose — they must come from the server after the backend
 // has verified the payment (Measurement Protocol / server GTM).
 
-import { isAnalyticsEnabled } from "./config";
+import { isAnalyticsEnabled, sensitiveRoutePolicy } from "./config";
 import { hasAnalyticsConsent } from "../consent/consent";
 import { containsPii, sanitizePath, sanitizeTitle } from "./sanitize";
 import { isSensitivePath } from "./sensitive";
@@ -215,15 +215,28 @@ export function track(event: string, params?: Record<string, unknown>): boolean 
 // GA4 "page changes based on browser history events" option must be OFF and the
 // Google tag must have send_page_view=false, otherwise every navigation counts twice.
 // It also supplies a sanitised page_location so booking ids never reach GA4.
+//
+// Automatic GA4 events (user_engagement) ignore the page_view event's parameters and read the
+// raw browser URL/title/referrer. Before every page view we therefore also push a global
+// gtag "set" of the sanitised values (verified in Chrome against the real gtag.js: later
+// automatic events then carry them). Sensitive routes are not measured at all by default —
+// see isMeasurementBlocked().
 
 interface PageState {
   path: string;
   location?: string;
   referrer?: string;
+  /** What the NEXT page should report as its referrer. */
+  carry?: string;
 }
 let current: PageState | null = null; // the page the visitor is on now (tracked or not)
 let sentPath: string | null = null; // the page we last SENT a view for
 let firstReferrer: string | undefined | null = null; // null = not computed yet
+
+/** True when nothing may be measured on this route (sensitive route under the "block" policy). */
+export function isMeasurementBlocked(pathname: string): boolean {
+  return sensitiveRoutePolicy() === "block" && isSensitivePath(pathname);
+}
 
 /** Forget what was sent so the next call re-sends (consent granted again, or withdrawn). */
 export function resetPageViewDedupe(): void {
@@ -236,17 +249,39 @@ export function __resetPageStateForTests(): void {
   firstReferrer = null;
 }
 
-/** document.referrer reduced to something safe: internal → origin+path, external → origin only. */
-function landingReferrer(): string | undefined {
+/**
+ * document.referrer reduced to something safe: internal → origin+path, external → origin only.
+ * A referrer that is the page itself (a reload, a self-link, or Chrome reporting the page as its
+ * own referrer after location.reload()) is not a referrer at all. An internal sensitive page is
+ * never revealed under the "block" policy.
+ */
+function landingReferrer(currentPath: string): string | undefined {
   if (typeof document === "undefined" || !document.referrer) return undefined;
   try {
     const u = new URL(document.referrer);
     if (!/^https?:$/.test(u.protocol)) return undefined;
-    if (typeof window !== "undefined" && u.origin === window.location.origin) return u.origin + sanitizePath(u.pathname);
+    if (typeof window !== "undefined" && u.origin === window.location.origin) {
+      if (isMeasurementBlocked(u.pathname)) return undefined;
+      const ref = sanitizePath(u.pathname);
+      return ref === currentPath ? undefined : u.origin + ref;
+    }
     return u.origin + "/";
   } catch {
     return undefined;
   }
+}
+
+/** Global gtag "set": makes GA4's automatic events carry the sanitised page context. */
+function pushPageContext(ctx: { page_location?: string; page_title: string; page_referrer: string }): void {
+  window.dataLayer = window.dataLayer || [];
+  // GTM only recognises gtag commands pushed as the `arguments` object (see consent.ts).
+  function gtag(..._a: unknown[]) {
+    // eslint-disable-next-line prefer-rest-params
+    window.dataLayer!.push(arguments);
+  }
+  const data: Record<string, string> = { page_title: ctx.page_title, page_referrer: ctx.page_referrer };
+  if (ctx.page_location) data.page_location = ctx.page_location;
+  gtag("set", data);
 }
 
 /**
@@ -260,23 +295,44 @@ function landingReferrer(): string | undefined {
  */
 export function trackPageView(pathname: string, title: string): boolean {
   const path = sanitizePath(pathname);
+  const blocked = isMeasurementBlocked(pathname) || isMeasurementBlocked(path);
   if (!current || current.path !== path) {
-    if (firstReferrer === null) firstReferrer = landingReferrer();
+    if (firstReferrer === null) firstReferrer = landingReferrer(path);
     const hasWindow = typeof window !== "undefined" && /^https?:$/.test(window.location.protocol);
+    const location = hasWindow ? window.location.origin + path : undefined;
+    const prevCarry = current ? current.carry : firstReferrer;
+    // A page can never be its own referrer (reload, same-page link, consent re-send).
+    const referrer = prevCarry && prevCarry !== location ? prevCarry : undefined;
     current = {
       path,
-      location: hasWindow ? window.location.origin + path : undefined,
-      referrer: current ? current.location : firstReferrer,
+      location,
+      referrer,
+      // Sensitive pages are invisible to analytics, so they do not become the next referrer either.
+      carry: blocked ? referrer : location,
     };
   }
+  if (blocked) {
+    sentPath = null;
+    return false;
+  }
   if (path === sentPath) return false; // StrictMode double-effect, re-render
-  const sent = track("page_view_spa", {
+  const params = {
     page_path: path,
     page_location: current.location,
     page_title: sanitizeTitle(title) || "QuickQare",
     page_referrer: current.referrer,
     page_sensitive: isSensitivePath(path),
+  };
+  // Validate first so a rejected event never leaves a stray "set" behind.
+  if (!isAnalyticsEnabled() || !hasAnalyticsConsent() || !validateEvent("page_view_spa", params).ok) {
+    return track("page_view_spa", params);
+  }
+  pushPageContext({
+    page_location: params.page_location,
+    page_title: params.page_title,
+    page_referrer: params.page_referrer ?? "",
   });
+  const sent = track("page_view_spa", params);
   if (sent) sentPath = path;
   return sent;
 }

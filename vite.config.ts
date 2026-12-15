@@ -1,9 +1,10 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
-// Razorpay Checkout: checkout.js is loaded from checkout.razorpay.com (see
-// index.html) and renders its payment sheet in an iframe served from
-// api.razorpay.com. Payments break if these aren't allow-listed.
+// Razorpay Checkout: checkout.js is injected ON DEMAND from checkout.razorpay.com when a
+// payment starts (src/payments/razorpay.ts — it is no longer in index.html) and renders its
+// payment sheet in an iframe served from api.razorpay.com. Payments break if these aren't
+// allow-listed.
 const RAZORPAY = ["https://checkout.razorpay.com", "https://*.razorpay.com"];
 
 // Measurement (Phase 2B). Only added to the policy when the build has

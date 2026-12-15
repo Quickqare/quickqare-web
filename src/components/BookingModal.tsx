@@ -1,4 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { beginCritical } from "../analytics/activity";
+import { loadRazorpay, PAYMENT_LOAD_ERROR } from "../payments/razorpay";
 import client from "../api/client";
 import { useAppConfig } from "../hooks/useAppConfig";
 import { useAuth } from "../contexts/AuthContext";
@@ -90,7 +92,6 @@ const isMehendiBooking = (items: CartItem[]): boolean =>
     (item) => /mehend|mehndi/i.test(String(item.category || "")) || isMehendiHandsItem(item)
   );
 
-declare const Razorpay: any;
 
 export default function BookingModal({ cart, onClose, onSuccess }: Props) {
   // Editable working copy so mehendi bookings can adjust the number of hands
@@ -177,6 +178,9 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [step, setStep] = useState<"form" | "paying">("form");
+
+  // While this booking form is open, a consent withdrawal in another tab must not reload the page.
+  useEffect(() => beginCritical(), []);
 
   const basePrice = items.reduce((sum, item) => sum + getCartItemTotal(item, items), 0);
   const serviceIds = items.map((i) => i.serviceId).filter(Boolean);
@@ -486,19 +490,19 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
     if (!pincode.trim() || !/^\d{6}$/.test(pincode.trim()))
       return setError("Please enter a valid 6-digit pincode.");
 
-    // Checkout.js is a <script> in index.html, and ad blockers routinely eat it.
-    // Bail out BEFORE creating the booking: reaching `new Razorpay()` with the
-    // script missing throws a ReferenceError only after /booking/create and
-    // /payment/order have already succeeded, stranding a PENDING_PAYMENT booking
-    // and a live Razorpay order behind a generic error.
-    if (typeof Razorpay === "undefined") {
-      return setError(
-        "Couldn't load the payment window. Disable any ad blocker for this site and try again."
-      );
-    }
-
+    // Checkout.js is loaded on demand (not on every page), and ad blockers routinely eat it.
+    // Load it BEFORE creating the booking: if it cannot load, nothing has been created, so no
+    // PENDING_PAYMENT booking or live Razorpay order is stranded behind a generic error.
     setError("");
     setLoading(true);
+    let Razorpay;
+    try {
+      Razorpay = await loadRazorpay();
+    } catch {
+      setLoading(false);
+      return setError(PAYMENT_LOAD_ERROR);
+    }
+
     setStep("paying");
 
     try {

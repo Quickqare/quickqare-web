@@ -27,7 +27,6 @@ export default function ConsentBanner() {
   const [reopened, setReopened] = useState(false); // opened on purpose via "Cookie settings"
   const [manage, setManage] = useState(false);
   const [analytics, setAnalytics] = useState(false);
-  const [advertising, setAdvertising] = useState(false);
   const titleId = useId();
   const descId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -56,7 +55,6 @@ export default function ConsentBanner() {
   useEffect(() => {
     if (!visible) return;
     setAnalytics(consent?.analytics === true);
-    setAdvertising(consent?.advertising === true);
   }, [visible, consent]);
 
   // Another tab decided while this one was showing the first-visit banner.
@@ -108,9 +106,9 @@ export default function ConsentBanner() {
           Your privacy choices
         </h2>
         <p id={descId} className="mt-1 text-sm text-muted leading-relaxed">
-          We use essential storage to run your bookings. With your permission we also use analytics to improve
-          QuickQare and, separately, advertising measurement. You can change this any time from “Cookie settings”
-          in the footer. <Link to="/privacy-policy" className="text-primary font-semibold hover:underline">Privacy policy</Link>
+          We use essential storage to run your bookings. With your permission we also use analytics (Google
+          Analytics) to see which pages are used so we can improve QuickQare. We do not use advertising or
+          marketing cookies. You can change this any time from “Cookie settings” in the footer. <Link to="/privacy-policy" className="text-primary font-semibold hover:underline">Privacy policy</Link>
         </p>
 
         {manage && (
@@ -129,18 +127,7 @@ export default function ConsentBanner() {
                 className="mt-0.5 h-5 w-5 accent-primary"
               />
               <span>
-                <span className="font-semibold">Analytics</span> — which pages are used, so we can improve the site.
-              </span>
-            </label>
-            <label className="flex items-start gap-3 min-h-[44px] py-2 text-sm text-ink cursor-pointer">
-              <input
-                type="checkbox"
-                checked={advertising}
-                onChange={(e) => setAdvertising(e.target.checked)}
-                className="mt-0.5 h-5 w-5 accent-primary"
-              />
-              <span>
-                <span className="font-semibold">Advertising</span> — measuring whether our ads work. No personalised ads.
+                <span className="font-semibold">Analytics</span> — which pages are used, so we can improve the site. Not used on your cart, bookings or account pages.
               </span>
             </label>
           </div>
@@ -148,7 +135,7 @@ export default function ConsentBanner() {
 
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <button type="button" className="btn-primary !px-4 !py-2.5 min-h-[44px] text-sm" onClick={decide(acceptAll)}>
-            Accept all
+            Accept analytics
           </button>
           <button type="button" className="btn-outline !px-4 !py-2.5 min-h-[44px] text-sm" onClick={decide(rejectNonEssential)}>
             Reject non-essential
@@ -157,7 +144,7 @@ export default function ConsentBanner() {
             <button
               type="button"
               className="btn-outline !px-4 !py-2.5 min-h-[44px] text-sm"
-              onClick={decide(() => saveConsent({ analytics, advertising }))}
+              onClick={decide(() => saveConsent({ analytics, advertising: false }))}
             >
               Save preferences
             </button>

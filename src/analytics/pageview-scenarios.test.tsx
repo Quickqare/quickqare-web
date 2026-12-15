@@ -26,6 +26,8 @@ function Nav() {
     <>
       <button onClick={() => nav("/category/ac")}>go-ac</button>
       <button onClick={() => nav("/privacy-policy")}>go-privacy</button>
+      <button onClick={() => nav("/cart")}>go-cart</button>
+      <button onClick={() => nav("/bookings/65f1c0aabbccddeeff001122")}>go-booking</button>
       <button onClick={() => nav(-1)}>back</button>
       <button onClick={() => nav(1)}>forward</button>
     </>
@@ -73,7 +75,7 @@ describe("first page view", () => {
 
   it("2. first visit then Accept: exactly one view, for the page the visitor is on", () => {
     render(tree("/category/ac"));
-    click("Accept all");
+    click("Accept analytics");
     expect(views()).toHaveLength(1);
     expect(views()[0]).toMatchObject({ page_path: "/category/ac" });
     expect(gtm()).toBe(1);
@@ -118,7 +120,7 @@ describe("first page view", () => {
 
   it("6. browser refresh: still exactly one view per load, not two", () => {
     render(tree("/category/ac"));
-    click("Accept all");
+    click("Accept analytics");
     expect(views()).toHaveLength(1);
     freshPageLoad();
     render(tree("/category/ac"));
@@ -129,7 +131,7 @@ describe("first page view", () => {
 describe("navigation", () => {
   beforeEach(() => {
     render(tree());
-    click("Accept all");
+    click("Accept analytics");
   });
 
   it("7. SPA navigation: one view per route, referrer = previous page", () => {
@@ -164,7 +166,7 @@ describe("withdrawal and re-acceptance", () => {
   it("9. withdraw reloads the tab; after the reload nothing loads; re-accepting sends one view", () => {
     vi.useFakeTimers();
     render(tree("/category/ac"));
-    click("Accept all");
+    click("Accept analytics");
     expect(views()).toHaveLength(1);
     expect(gtm()).toBe(1);
 
@@ -190,7 +192,7 @@ describe("withdrawal and re-acceptance", () => {
   it("withdraw then re-accept WITHOUT a reload (e.g. reload blocked) still sends one view, not two", () => {
     vi.useFakeTimers();
     render(tree("/category/ac"));
-    click("Accept all");
+    click("Accept analytics");
     act(() => openConsentPreferences());
     click("Reject non-essential");
     act(() => {
@@ -199,19 +201,59 @@ describe("withdrawal and re-acceptance", () => {
     expect(views()).toHaveLength(2); // the original + one after re-consent
   });
 
-  it("a withdrawal in another tab is applied at the next navigation, not instantly", () => {
-    vi.useFakeTimers();
-    render(tree());
-    click("Accept all");
+  const withdrawElsewhere = () => {
     const now = Date.now();
     localStorage.setItem("qq_consent_v1", JSON.stringify({ v: 1, analytics: false, advertising: false, ts: now + 10, exp: now + 86_400_000 }));
     act(() => {
       window.dispatchEvent(new StorageEvent("storage", { key: "qq_consent_v1" }));
     });
-    vi.advanceTimersByTime(1000);
-    expect(pageReloader.reload).not.toHaveBeenCalled();
-    click("go-ac");
+  };
+
+  it("a withdrawal in another tab stops measurement at once and reloads this idle tab promptly", () => {
+    vi.useFakeTimers();
+    render(tree());
+    click("Accept analytics");
+    withdrawElsewhere();
+    click("go-ac"); // navigating immediately afterwards must not be measured
+    expect(views()).toHaveLength(1);
+    vi.advanceTimersByTime(100);
     expect(pageReloader.reload).toHaveBeenCalledTimes(1);
-    expect(views()).toHaveLength(1); // nothing sent for /category/ac
+    expect(views()).toHaveLength(1);
+  });
+
+  it("a withdrawal in another tab never reloads a tab with an open booking/payment until it finishes", async () => {
+    vi.useFakeTimers();
+    const { beginCritical } = await import("./activity");
+    render(tree());
+    click("Accept analytics");
+    const done = beginCritical();
+    withdrawElsewhere();
+    click("go-ac");
+    vi.advanceTimersByTime(120_000);
+    expect(pageReloader.reload).not.toHaveBeenCalled();
+    expect(views()).toHaveLength(1); // still not measuring
+    done();
+    expect(pageReloader.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("sensitive routes are not measured; measurement resumes on the next public page without a reload", () => {
+    const gaOff = () => (window as unknown as Record<string, unknown>)["ga-disable-G-94PTJWTMBP"];
+    render(tree("/"));
+    click("Accept analytics");
+    expect(views()).toHaveLength(1);
+    expect(gaOff()).toBe(false);
+    click("go-cart");
+    expect(views()).toHaveLength(1);
+    expect(gaOff()).toBe(true);
+    click("go-booking");
+    expect(views()).toHaveLength(1);
+    expect(gaOff()).toBe(true);
+    expect(JSON.stringify(window.dataLayer)).not.toMatch(/65f1c0aa|cart/);
+    click("go-privacy");
+    expect(views()).toHaveLength(2);
+    expect(gaOff()).toBe(false);
+    expect(views()[1]).toMatchObject({ page_path: "/privacy-policy", page_sensitive: false });
+    expect(String(views()[1].page_referrer)).toMatch(/\/$/); // the last MEASURED page, not /bookings/:id
+    expect(pageReloader.reload).not.toHaveBeenCalled();
   });
 });

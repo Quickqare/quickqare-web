@@ -2,9 +2,11 @@
 //
 //  - Every signal is DENIED until the visitor chooses. No Google/Clarity script
 //    is even loaded before that (see analytics/vendors.ts).
-//  - Analytics and advertising are separate choices.
-//  - ad_personalization is ALWAYS denied: personalised ads/remarketing are not
-//    enabled for this implementation, whatever the visitor ticks.
+//  - Initial rollout is GA4 measurement ONLY. ad_storage, ad_user_data and
+//    ad_personalization are ALWAYS denied (ADVERTISING_AVAILABLE = false), whatever
+//    is stored or ticked, and the UI offers no advertising choice. The "advertising"
+//    field stays in the stored shape so enabling it later needs no data migration —
+//    that change must also bump CONSENT_VERSION and update the privacy policy.
 //  - The choice is validated when read back, versioned, and expires.
 //  - Works with localStorage unavailable (private mode, blocked storage): the
 //    choice then lives in memory for the page session only.
@@ -13,6 +15,12 @@
 export const CONSENT_STORAGE_KEY = "qq_consent_v1";
 /** Bump to force every visitor to be asked again (e.g. when the purposes change). */
 export const CONSENT_VERSION = 1;
+/**
+ * Advertising measurement (ad_storage / ad_user_data) is not offered in the GA4-only rollout.
+ * Flip only together with: the banner, the privacy policy, a CONSENT_VERSION bump and the
+ * GTM/Google Ads setup. ad_personalization stays denied regardless.
+ */
+export const ADVERTISING_AVAILABLE = false;
 const DEFAULT_MAX_AGE_DAYS = 180;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -63,7 +71,7 @@ function gtag(..._args: unknown[]): void {
 
 export function toSignals(choice: ConsentChoice | null): ConsentSignals {
   const analytics: ConsentSignal = choice?.analytics ? "granted" : "denied";
-  const advertising: ConsentSignal = choice?.advertising ? "granted" : "denied";
+  const advertising: ConsentSignal = ADVERTISING_AVAILABLE && choice?.advertising ? "granted" : "denied";
   return {
     analytics_storage: analytics,
     ad_storage: advertising,
@@ -110,7 +118,8 @@ export function parseStoredConsent(raw: unknown, now: number = Date.now()): Stor
   if (o.ts > now + DAY_MS) return null; // clock-skew tolerance, but not the future
   if (o.exp <= now) return null; // expired
   if (o.exp - o.ts > getConsentMaxAgeMs() + DAY_MS) return null; // tampered lifetime
-  return { v: CONSENT_VERSION, analytics: o.analytics, advertising: o.advertising, ts: o.ts, exp: o.exp };
+  // A choice saved by an earlier build that offered advertising is honoured for analytics only.
+  return { v: CONSENT_VERSION, analytics: o.analytics, advertising: ADVERTISING_AVAILABLE && o.advertising, ts: o.ts, exp: o.exp };
 }
 
 function readStored(): StoredConsent | null {
@@ -205,7 +214,7 @@ export function saveConsent(choice: ConsentChoice): StoredConsent {
   const c: StoredConsent = {
     v: CONSENT_VERSION,
     analytics: choice.analytics === true,
-    advertising: choice.advertising === true,
+    advertising: ADVERTISING_AVAILABLE && choice.advertising === true,
     ts: now,
     exp: now + getConsentMaxAgeMs(),
   };
@@ -214,6 +223,7 @@ export function saveConsent(choice: ConsentChoice): StoredConsent {
   return c;
 }
 
+/** Accepts everything that is currently offered (analytics only). */
 export const acceptAll = (): StoredConsent => saveConsent({ analytics: true, advertising: true });
 export const rejectNonEssential = (): StoredConsent => saveConsent({ analytics: false, advertising: false });
 /** Withdrawal is a rejection recorded now: both purposes off, cookies cleared by the vendor sync. */

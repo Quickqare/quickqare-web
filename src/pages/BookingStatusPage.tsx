@@ -8,6 +8,8 @@ import { formatClockTime, isFreeCancelActive } from "../utils/cancellationPolicy
 import { useAppConfig } from "../hooks/useAppConfig";
 import CancelReasonPicker from "../components/CancelReasonPicker";
 import { cancelReasonText } from "../utils/cancelReasons";
+import { beginCritical } from "../analytics/activity";
+import { loadRazorpay, PAYMENT_LOAD_ERROR } from "../payments/razorpay";
 
 const SOCKET_URL = ((import.meta as any).env.VITE_API_BASE_URL || "")
   .replace(/\/api\/?$/, "") || window.location.origin;
@@ -117,6 +119,8 @@ export default function BookingStatusPage() {
   const { cancellation } = useAppConfig();
   const [showEstimate, setShowEstimate] = useState(false);
   const [estimateAction, setEstimateAction] = useState<"approving" | "rejecting" | "paying" | null>(null);
+  // A consent withdrawal in another tab must not reload this page mid-payment.
+  useEffect(() => (estimateAction === "paying" ? beginCritical() : undefined), [estimateAction]);
   // Fee-inclusive estimate detail (payable total + paymentStatus), loaded from
   // GET /estimate when the modal opens — the booking payload only carries the
   // parts subtotal, not fees/GST or the payment state.
@@ -223,13 +227,16 @@ export default function BookingStatusPage() {
   // → verify sequence as a normal booking, against the estimate endpoints. The
   // technician is only credited for the extra work once this reaches PAID.
   const handleApproveAndPayEstimate = async () => {
-    if (typeof (window as any).Razorpay === "undefined") {
-      setError("Couldn't load the payment window. Disable any ad blocker for this site and try again.");
-      return;
-    }
-
     setEstimateAction("paying");
     try {
+      let Razorpay;
+      try {
+        Razorpay = await loadRazorpay();
+      } catch {
+        setError(PAYMENT_LOAD_ERROR);
+        setEstimateAction(null);
+        return;
+      }
       // Approve only if it hasn't been approved already (a retry after a dropped
       // checkout is already "approved" — respond would 409 then).
       const alreadyApproved =
@@ -243,7 +250,7 @@ export default function BookingStatusPage() {
       if (!orderRes.data?.success) throw new Error(orderRes.data?.message || "Payment order failed");
       const { order } = orderRes.data;
 
-      const rzp = new (window as any).Razorpay({
+      const rzp = new Razorpay({
         key: order.key_id,
         amount: order.amount,
         currency: order.currency || "INR",

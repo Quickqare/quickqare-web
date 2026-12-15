@@ -27,6 +27,8 @@ The site pushes to `window.dataLayer`. Exactly these names — nothing else is u
 
 Client events other than `page_view_spa` exist in code but are **not wired** (Phase 11). `purchase`, `refund`, `booking_completed`, `booking_cancelled` are refused in the browser and must be server-side.
 
+> **Phase 2D addendum (16 Dec 2026).** Read `ga4-automatic-events-privacy.md` first: it adds the recommended Google-tag "Shared event settings" fields, explains why the Google tag must not fire before the first `page_view_spa` (the Initialization trigger stays removed, see P2D-03) and gives the Tag Assistant check for `user_engagement`. The site no longer offers an advertising choice (ad signals always denied) and does not measure sensitive routes at all, so ignore the advertising rows in §9/§10 and the "Accept all" wording: the button is now "Accept analytics".
+
 ## 1. Variables (Data Layer Variable, version 2) — all with NO default value
 
 Create or fix: `DLV - page_location` (`page_location`), `DLV - page_title` (`page_title`), `DLV - page_referrer` (`page_referrer`), and **new** `DLV - page_sensitive` (`page_sensitive`).

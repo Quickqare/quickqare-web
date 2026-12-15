@@ -58,12 +58,24 @@ describe("initialisation", () => {
   });
 
   it("replays a valid saved choice as an update right after the default", () => {
-    localStorage.setItem(CONSENT_STORAGE_KEY, stored({ analytics: true, advertising: true }));
+    localStorage.setItem(CONSENT_STORAGE_KEY, stored({ analytics: true, advertising: false }));
     initConsent();
     const calls = consentCalls();
     expect(calls.map((c) => c[1])).toEqual(["default", "update"]);
-    expect(calls[1][2]).toMatchObject({ analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted" });
+    expect(calls[1][2]).toMatchObject({ analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied" });
     expect(hasAnalyticsConsent()).toBe(true);
+  });
+
+  it("a choice saved by an earlier build with advertising=true is honoured for analytics only", () => {
+    localStorage.setItem(CONSENT_STORAGE_KEY, stored({ analytics: true, advertising: true }));
+    initConsent();
+    expect(consentCalls()[1][2]).toMatchObject({
+      analytics_storage: "granted",
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    });
+    expect(hasAdvertisingConsent()).toBe(false);
   });
 
   it("never grants ad_personalization, even on Accept all", () => {
@@ -78,12 +90,18 @@ describe("initialisation", () => {
 describe("accept / reject / withdraw / preferences", () => {
   beforeEach(() => initConsent());
 
-  it("accept all grants both purposes and persists", () => {
+  it("accept grants analytics only (GA4-only rollout) and persists", () => {
     acceptAll();
     expect(hasAnalyticsConsent()).toBe(true);
-    expect(hasAdvertisingConsent()).toBe(true);
+    expect(hasAdvertisingConsent()).toBe(false);
     const raw = JSON.parse(localStorage.getItem(CONSENT_STORAGE_KEY)!);
-    expect(raw).toMatchObject({ v: CONSENT_VERSION, analytics: true, advertising: true });
+    expect(raw).toMatchObject({ v: CONSENT_VERSION, analytics: true, advertising: false });
+    expect(consentCalls().slice(-1)[0][2]).toEqual({
+      analytics_storage: "granted",
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    });
   });
 
   it("reject keeps everything denied and still records the decision", () => {
@@ -93,13 +111,14 @@ describe("accept / reject / withdraw / preferences", () => {
     expect(consentCalls().slice(-1)[0][2]).toMatchObject({ analytics_storage: "denied", ad_storage: "denied" });
   });
 
-  it("analytics and advertising are independent", () => {
+  it("advertising signals cannot be granted, whatever is requested", () => {
     saveConsent({ analytics: true, advertising: false });
     expect(hasAnalyticsConsent()).toBe(true);
     expect(hasAdvertisingConsent()).toBe(false);
     expect(consentCalls().slice(-1)[0][2]).toMatchObject({ analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied" });
     saveConsent({ analytics: false, advertising: true });
-    expect(consentCalls().slice(-1)[0][2]).toMatchObject({ analytics_storage: "denied", ad_storage: "granted" });
+    expect(hasAdvertisingConsent()).toBe(false);
+    expect(consentCalls().slice(-1)[0][2]).toMatchObject({ analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied" });
   });
 
   it("withdrawing after accepting flips everything back to denied", () => {

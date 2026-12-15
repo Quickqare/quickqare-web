@@ -26,7 +26,21 @@ beforeEach(() => {
   vi.stubEnv("VITE_ANALYTICS_ENABLED", "true");
   initConsent();
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+type Rec = Record<string, unknown>;
+const isPageSet = (x: unknown) => {
+  const d = (x as ArrayLike<unknown>)?.[1];
+  return typeof d === "object" && d !== null && "page_title" in d;
+};
+/** gtag commands pushed as an `arguments` object (the only shape GTM accepts). */
+const gtagSets = () =>
+  (window.dataLayer ?? []).filter(
+    (x) => !!x && typeof x === "object" && !Array.isArray(x) && (x as ArrayLike<unknown>)[0] === "set" && isPageSet(x),
+  ) as unknown as Array<ArrayLike<unknown>>;
 
 describe("validation: events", () => {
   it("rejects unknown events", () => {
@@ -174,9 +188,29 @@ describe("page views", () => {
     expect(tracked("page_view_spa")).toHaveLength(3);
   });
 
-  it("replaces booking ids with :id and flags the page sensitive", () => {
+  it("replaces booking ids with :id and flags the page sensitive (only under the explicit sanitised policy)", () => {
+    vi.stubEnv("VITE_ANALYTICS_SENSITIVE_ROUTES", "sanitised");
     trackPageView("/bookings/65f1c0a9123456789012abcd", "My booking");
     expect(tracked("page_view_spa")[0]).toMatchObject({ page_path: "/bookings/:id", page_sensitive: true });
+  });
+
+  it("sends NOTHING for a sensitive route by default (no view, no gtag set)", () => {
+    for (const path of ["/cart", "/bookings", "/bookings/65f1c0a9123456789012abcd", "/profile"]) {
+      expect(trackPageView(path, "Private")).toBe(false);
+    }
+    expect(tracked("page_view_spa")).toHaveLength(0);
+    expect(gtagSets()).toHaveLength(0);
+    expect(JSON.stringify(window.dataLayer)).not.toMatch(/65f1c0a9|Private/);
+  });
+
+  it("measures again on the next public page, and never reports a sensitive page as its referrer", () => {
+    trackPageView("/category/ac", "t");
+    trackPageView("/bookings/65f1c0a9123456789012abcd", "t");
+    trackPageView("/terms", "t");
+    const v = tracked("page_view_spa") as unknown as Rec[];
+    expect(v).toHaveLength(2);
+    expect(String(v[1].page_referrer)).toMatch(/\/category\/ac$/);
+    expect(JSON.stringify(window.dataLayer)).not.toMatch(/bookings/);
   });
 
   it("chains referrers: first page has none, each next page's referrer is the previous sanitised location", () => {
@@ -187,7 +221,7 @@ describe("page views", () => {
     expect("page_referrer" in v[0]).toBe(true); // key always present so GTM clears any old value
     expect(v[0].page_referrer).toBeUndefined();
     expect(String(v[1].page_referrer)).toMatch(/\/$/);
-    expect(String(v[2].page_referrer)).toMatch(/\/category\/ac$/);
+    expect(v).toHaveLength(2); // the sensitive third page is not measured at all
     expect(JSON.stringify(v)).not.toMatch(/65f1c0a9|x=1/); // neither id nor query anywhere
   });
 
@@ -222,5 +256,110 @@ describe("page views", () => {
     trackPageView("/", "Hi 9876543210 asha@example.com");
     const e = tracked("page_view_spa")[0] as unknown as { page_title: string };
     expect(e.page_title).not.toMatch(/9876543210|@/);
+  });
+
+  describe("automatic GA4 events (user_engagement) get the sanitised page context", () => {
+    it("pushes a gtag 'set' as an arguments object BEFORE every page view", () => {
+      trackPageView("/category/ac?pin=560001&phone=9876543210", "AC 9876543210");
+      const dl = window.dataLayer as unknown[];
+      const setIdx = dl.findIndex((x) => !Array.isArray(x) && (x as ArrayLike<unknown>)?.[0] === "set" && isPageSet(x));
+      const viewIdx = dl.findIndex((x) => (x as { event?: string })?.event === "page_view_spa");
+      expect(setIdx).toBeGreaterThanOrEqual(0);
+      expect(viewIdx).toBeGreaterThan(setIdx);
+      expect(Object.prototype.toString.call(dl[setIdx])).toBe("[object Arguments]");
+      const data = (dl[setIdx] as ArrayLike<unknown>)[1] as Rec;
+      expect(String(data.page_location)).toMatch(/\/category\/ac$/);
+      expect(data.page_title).not.toMatch(/9876543210/);
+      expect(JSON.stringify(data)).not.toMatch(/pin=|phone=|[?#]/);
+    });
+
+    it("sets an explicit empty referrer when there is none, so GA4 cannot fall back to the raw document.referrer", () => {
+      vi.spyOn(document, "referrer", "get").mockReturnValue(window.location.origin + "/bookings/65f1c0a9123456789012abcd?token=SECRET");
+      trackPageView("/", "t");
+      const [set] = gtagSets();
+      expect((set[1] as Rec).page_referrer).toBe("");
+      expect(JSON.stringify(window.dataLayer)).not.toMatch(/SECRET|65f1c0a9/);
+    });
+
+    it("sets nothing without consent", () => {
+      rejectNonEssential();
+      trackPageView("/", "t");
+      expect(gtagSets()).toHaveLength(0);
+    });
+  });
+
+  describe("late-consent referrer (P2D-13)", () => {
+    const referrerOf = (i = 0) => (tracked("page_view_spa") as unknown as Rec[])[i]?.page_referrer;
+    const location_ = () => window.location.origin;
+
+    it("a direct visit that accepts consent late has NO referrer", () => {
+      rejectNonEssential();
+      trackPageView("/terms", "t"); // landed, banner shown, not yet accepted
+      acceptAll();
+      trackPageView("/terms", "t");
+      expect(tracked("page_view_spa")).toHaveLength(1);
+      expect(referrerOf()).toBeUndefined();
+    });
+
+    it("never reports the page as its own referrer (browser reports the same page after a reload)", () => {
+      vi.spyOn(document, "referrer", "get").mockReturnValue(location_() + "/terms");
+      rejectNonEssential();
+      trackPageView("/terms", "t");
+      acceptAll();
+      trackPageView("/terms", "t");
+      expect(referrerOf()).toBeUndefined();
+      expect(gtagSets()[gtagSets().length - 1][1]).toMatchObject({ page_referrer: "" });
+    });
+
+    it("also ignores a self-referrer that differs only by query string or an id-looking segment", () => {
+      vi.spyOn(document, "referrer", "get").mockReturnValue(location_() + "/terms?utm_source=x");
+      trackPageView("/terms", "t");
+      expect(referrerOf()).toBeUndefined();
+    });
+
+    it("keeps a legitimate internal referrer (a different page) after late consent", () => {
+      vi.spyOn(document, "referrer", "get").mockReturnValue(location_() + "/category/ac?x=1");
+      rejectNonEssential();
+      trackPageView("/terms", "t");
+      acceptAll();
+      trackPageView("/terms", "t");
+      expect(referrerOf()).toBe(location_() + "/category/ac");
+    });
+
+    it("keeps an external referrer (origin only) after late consent", () => {
+      vi.spyOn(document, "referrer", "get").mockReturnValue("https://www.google.com/search?q=ac+repair&gclid=abc");
+      rejectNonEssential();
+      trackPageView("/", "t");
+      acceptAll();
+      trackPageView("/", "t");
+      expect(referrerOf()).toBe("https://www.google.com/");
+    });
+
+    it("SPA navigation before consent: the page the visitor came from is the referrer, never the current page", () => {
+      rejectNonEssential();
+      trackPageView("/", "t");
+      trackPageView("/terms", "t");
+      acceptAll();
+      trackPageView("/terms", "t");
+      expect(referrerOf()).toBe(location_() + "/");
+    });
+
+    it("an internal referrer that is a sensitive page is dropped (not revealed)", () => {
+      vi.spyOn(document, "referrer", "get").mockReturnValue(location_() + "/bookings/65f1c0a9123456789012abcd");
+      trackPageView("/", "t");
+      expect(referrerOf()).toBeUndefined();
+    });
+
+    it("re-accepting after a withdrawal in the same page load re-sends one view with the original referrer chain", () => {
+      trackPageView("/", "t");
+      trackPageView("/terms", "t");
+      rejectNonEssential();
+      resetPageViewDedupe();
+      acceptAll();
+      trackPageView("/terms", "t");
+      const v = tracked("page_view_spa") as unknown as Rec[];
+      expect(v).toHaveLength(3);
+      expect(v[2].page_referrer).toBe(location_() + "/");
+    });
   });
 });
