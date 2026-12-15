@@ -137,6 +137,15 @@ Modified: `src/analytics/track.ts`, `vendors.ts`, `AnalyticsRouteTracker.tsx`, `
 New: `src/analytics/pageview-scenarios.test.tsx`, `docs/gtm-browser-session-instructions.md`, `docs/nginx-csp-change.md`, `docs/final-integration-report.md`.
 Diff vs the previous commit: 20 files modified (+305 / −60 before the new files), 4 new files. Unrelated work (cancel reasons etc.) was already committed by the owner and was not touched.
 
+## 12a. Addendum — GTM Preview findings (15 Dec 2026)
+
+Preview connected to the local analytics build: container `GTM-P8PMLQMK`, `G-94PTJWTMBP`, GA4 page_view tag once, Clarity paused. Three connect-src violations:
+* `analytics.google.com/g/collect` — **our bug**: `*.analytics.google.com` does not match the bare host (confirmed in Chrome). Fixed by adding the bare host.
+* `www.google.com/g/collect` — in Google's own GA4-only CSP list; the single host is now allowed.
+* `stats.g.doubleclick.net/g/collect` — advertising endpoint; **deliberately not allowed**. Probable cause: GA4 is linked to Google Ads and "Accept all" grants `ad_storage`/`ad_user_data` (personalisation stays denied). Inference only; test plan in the browser instructions §9a.
+* "Google tag fired twice": cause cannot be determined from the repo (one `gtm.js` per page verified); diagnosis and fix steps in §2a.
+Changes: `vite.config.ts`, `public/_headers`, `docs/nginx-csp-change.md` (includes the sed for the droplet snippet), browser instructions. Tests 128/128, tsc and both builds pass.
+
 ## 13. Limits and unverified
 
 * GTM itself (the real container, Preview, Tag Assistant, GA4 DebugView) has **not** been run — it needs the owner's logged-in browser session.

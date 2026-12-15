@@ -11,8 +11,14 @@ const RAZORPAY = ["https://checkout.razorpay.com", "https://*.razorpay.com"];
 // policy. GTM loads from googletagmanager.com; GA4 and Microsoft Clarity are GTM tags.
 //  - script-src: gtm.js / gtag.js (www.googletagmanager.com), Clarity's loader
 //    (www.clarity.ms/tag/<id>) and engine (scripts.clarity.ms/<ver>/clarity.js).
-//  - connect-src: GA4 collect (www./region1.google-analytics.com, analytics.google.com),
-//    GTM, and Clarity's upload endpoint (o.clarity.ms/collect).
+//  - connect-src: GA4 collect (www./region1.google-analytics.com), GTM, and Clarity's upload
+//    endpoint (o.clarity.ms/collect). GA4 also posts to analytics.google.com and
+//    www.google.com (both are in Google's own "GA4 without Ads features" connect-src list).
+//    NOTE: "*.analytics.google.com" does NOT match the bare host analytics.google.com
+//    (verified in Chrome), so the bare hosts are listed explicitly.
+//  - Deliberately NOT allowed: stats.g.doubleclick.net / *.g.doubleclick.net, pagead2.*,
+//    googleadservices — advertising endpoints. Google lists them only for Ads-linked
+//    features, which this site does not use. See docs/nginx-csp-change.md.
 //  - img-src already allows https:, which covers Clarity's c.clarity.ms/c.gif pixel.
 // NOT added: worker-src/blob: (clarity.js contains no Worker; its only "blob:" use is a
 // string test on image URLs), 'unsafe-inline' (so GTM Custom HTML tags cannot run — use
@@ -23,6 +29,8 @@ const ANALYTICS_CONNECT = [
   "https://*.googletagmanager.com",
   "https://*.google-analytics.com",
   "https://*.analytics.google.com",
+  "https://analytics.google.com",
+  "https://www.google.com",
   "https://*.clarity.ms",
 ];
 
