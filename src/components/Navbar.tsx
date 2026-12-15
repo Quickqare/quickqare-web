@@ -6,7 +6,7 @@ import { useCart } from "../contexts/CartContext";
 type Props = { onLoginClick: () => void };
 
 export default function Navbar({ onLoginClick }: Props) {
-  const { user, logout } = useAuth();
+  const { user, logout, loading } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -54,8 +54,8 @@ export default function Navbar({ onLoginClick }: Props) {
         </button>
 
         {/* Auth */}
-        <div className="hidden md:flex items-center gap-3">
-          {user ? (
+        <div className="hidden md:flex items-center gap-3 min-w-[88px] justify-end">
+          {loading ? null : user ? (
             <>
               <span className="text-sm text-white/50 max-w-[120px] truncate">
                 {user.name?.split(" ")[0] || user.phone}
@@ -92,6 +92,8 @@ export default function Navbar({ onLoginClick }: Props) {
           <button
             className="p-2 text-white/70 hover:text-white"
             onClick={() => setMenuOpen(!menuOpen)}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               {menuOpen
@@ -126,7 +128,7 @@ export default function Navbar({ onLoginClick }: Props) {
             Cart{cartCount > 0 ? ` (${cartCount})` : ""}
           </button>
 
-          {user ? (
+          {loading ? null : user ? (
             <button
               onClick={() => { logout(); setMenuOpen(false); }}
               className="text-sm text-white/50 text-left"

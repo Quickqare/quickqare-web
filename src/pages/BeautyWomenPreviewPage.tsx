@@ -6,6 +6,7 @@ import type { CartItem } from "../components/BookingModal";
 import PhotoCarousel from "../components/PhotoCarousel";
 import PhotoViewer from "../components/PhotoViewer";
 import { CategoryIcon, WomenSalonIcon } from "../components/CategoryIcon";
+import OptimizedImg from "../components/OptimizedImg";
 import { catName, catSlug, subCatName, type Service, useServices } from "../lib/catalog";
 
 type Props = { onLoginClick: () => void };
@@ -102,7 +103,7 @@ function FaceWaxingOptionsPage({ services, onClose, onAdd }: { services: Service
               return (
                 <div key={area.key} className={`flex min-h-[188px] flex-col rounded-2xl border bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.05)] ${area.key === "full-face" ? "border-primary/45 ring-1 ring-primary/10" : "border-border"}`}>
                   <div className="relative aspect-[3/2] overflow-hidden rounded-xl bg-gray-50">
-                    {image ? <PhotoViewer photos={[image]} alt={`${area.label} waxing`}><img src={image} alt={`${area.label} waxing`} className="h-full w-full object-cover" loading="lazy" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /></PhotoViewer> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service?.category)} size={46} color="#D1D5DB" /></div>}
+                    {image ? <PhotoViewer photos={[image]} alt={`${area.label} waxing`}><OptimizedImg src={image} alt={`${area.label} waxing`} className="h-full w-full object-cover" loading="lazy" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /></PhotoViewer> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service?.category)} size={46} color="#D1D5DB" /></div>}
                     <div className="absolute left-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-[10px] font-extrabold text-primary shadow-sm">{String(index + 1).padStart(2, "0")}</div>
                     {area.key === "full-face" ? <span className="absolute right-2.5 top-2.5 rounded-full bg-primary px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-white">Complete</span> : null}
                   </div>
@@ -181,7 +182,7 @@ function WaxServiceDetails({ service, onClose, onAdd }: { service: Service; onCl
 
         <div className="overflow-y-auto">
           <div className="relative min-h-[190px] overflow-hidden bg-[#17261f] sm:min-h-[245px]">
-            {image ? <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-75" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
+            {image ? <OptimizedImg src={image} alt="" sizes="(min-width: 640px) 640px, 100vw" className="absolute inset-0 h-full w-full object-cover opacity-75" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
             <div className="absolute inset-0 bg-gradient-to-t from-[#17261f] via-[#17261f]/45 to-transparent" />
             <div className="relative flex min-h-[190px] flex-col justify-end p-5 sm:min-h-[245px] sm:p-7">
               <span className="mb-2 inline-flex w-fit items-center rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white backdrop-blur-sm">QuickQare wax guide</span>
@@ -285,7 +286,7 @@ function BeautyOptionsModal({ title, services, onClose, onAdd, onViewGuide, onVi
             return (
               <div key={service._id} className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] flex flex-col">
                 <div className="relative aspect-[3/2] overflow-hidden bg-gray-50">
-                  {image ? <PhotoViewer photos={[image]} alt={service.name}><img src={image} alt={service.name} className="h-full w-full object-contain" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /></PhotoViewer> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service.category)} size={52} color="#D1D5DB" /></div>}
+                  {image ? <PhotoViewer photos={[image]} alt={service.name}><OptimizedImg src={image} alt={service.name} className="h-full w-full object-contain" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /></PhotoViewer> : <div className="flex h-full items-center justify-center"><CategoryIcon slug={catSlug(service.category)} size={52} color="#D1D5DB" /></div>}
                   {service.duration ? <span className="absolute right-3 top-3 rounded-full bg-black/50 px-2.5 py-1 text-[11px] font-semibold text-white">⏱ {service.duration} min</span> : null}
                 </div>
                 <div className="p-3 flex flex-col flex-1">
@@ -312,7 +313,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
   const { user } = useAuth();
   const { addItem } = useCart();
   const navigate = useNavigate();
-  const { categories, loading } = useServices();
+  const { categories, loading } = useServices(["beauty"]);
   const [activeOptions, setActiveOptions] = useState<{ title: string; services: Service[] } | null>(null);
   const [activeFaceWaxing, setActiveFaceWaxing] = useState<Service[] | null>(null);
   const [activeGuide, setActiveGuide] = useState<Service | null>(null);
@@ -407,7 +408,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
                         return (
                           <button type="button" key={`options-${card.title}`} onClick={() => setActiveOptions({ title: card.title, services: card.services })} className="text-left bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col group">
                             <div className="relative w-full aspect-[3/2] bg-gray-50 overflow-hidden shrink-0">
-                              {image ? <PhotoViewer photos={[image]} alt={card.title}><img src={image} alt={card.title} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" /></PhotoViewer> : <div className="h-full flex items-center justify-center"><CategoryIcon slug={catSlug(first.category)} size={52} color="#D1D5DB" /></div>}
+                              {image ? <PhotoViewer photos={[image]} alt={card.title}><OptimizedImg src={image} alt={card.title} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" /></PhotoViewer> : <div className="h-full flex items-center justify-center"><CategoryIcon slug={catSlug(first.category)} size={52} color="#D1D5DB" /></div>}
                               <div className="absolute top-3 right-3 rounded-full bg-primary text-white text-[10px] font-bold px-2.5 py-1">{card.services.length} options</div>
                             </div>
                             <div className="p-3 flex flex-col flex-1"><h3 className="font-bold text-ink text-[13px] tracking-tight leading-snug">{card.title}</h3><p className="text-[11px] text-muted mt-1">Choose from {card.services.length} services</p><div className="flex items-center justify-between pt-2 border-t border-border mt-auto"><div><span className="text-[10px] text-muted">from </span><span className="font-extrabold text-ink text-sm">₹{Math.min(...card.services.map((service) => service.price))}</span></div><span className="text-primary text-xs font-bold">View →</span></div></div>
@@ -421,7 +422,7 @@ export default function BeautyWomenPreviewPage({ onLoginClick }: Props) {
                       return (
                         <div key={service._id} className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 flex flex-col group">
                           <div className="relative w-full aspect-[3/2] bg-gray-50 overflow-hidden shrink-0">
-                            {galleryPhotos.length > 1 ? <PhotoCarousel photos={galleryPhotos} alt={service.name} imgClassName="object-contain" autoSlide={service.webAutoSlideEnabled !== false} intervalMs={(Number(service.webAutoSlideSeconds) > 0 ? Number(service.webAutoSlideSeconds) : 3) * 1000} /> : image ? <PhotoViewer photos={[image]} alt={service.name}><img src={image} alt={service.name} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /></PhotoViewer> : null}
+                            {galleryPhotos.length > 1 ? <PhotoCarousel photos={galleryPhotos} alt={service.name} imgClassName="object-contain" autoSlide={service.webAutoSlideEnabled !== false} intervalMs={(Number(service.webAutoSlideSeconds) > 0 ? Number(service.webAutoSlideSeconds) : 3) * 1000} /> : image ? <PhotoViewer photos={[image]} alt={service.name}><OptimizedImg src={image} alt={service.name} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }} /></PhotoViewer> : null}
                             <div className={`absolute inset-0 flex items-center justify-center ${galleryPhotos.length > 1 || image ? "hidden" : ""}`}><CategoryIcon slug={catSlug(service.category)} size={52} color="#D1D5DB" /></div>
                             {service.duration ? <div className="absolute top-3 right-3 bg-black/40 backdrop-blur-sm text-white text-[11px] font-semibold px-2.5 py-1 rounded-full">⏱ {service.duration} min</div> : null}
                           </div>

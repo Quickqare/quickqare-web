@@ -12,7 +12,7 @@ import { beginCritical } from "../analytics/activity";
 import { loadRazorpay, PAYMENT_LOAD_ERROR } from "../payments/razorpay";
 
 const SOCKET_URL = ((import.meta as any).env.VITE_API_BASE_URL || "")
-  .replace(/\/api\/?$/, "") || window.location.origin;
+  .replace(/\/api\/?$/, "") || (typeof window !== "undefined" ? window.location.origin : "");
 
 type BookingStatus =
   | "PENDING_PAYMENT" | "SEARCHING" | "QUEUED" | "PENDING_ASSIGNMENT"

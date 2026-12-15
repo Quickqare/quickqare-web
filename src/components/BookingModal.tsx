@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { beginCritical } from "../analytics/activity";
+import { MAX_MEHENDI_HANDS } from "../lib/limits";
 import { loadRazorpay, PAYMENT_LOAD_ERROR } from "../payments/razorpay";
 import client from "../api/client";
 import { useAppConfig } from "../hooks/useAppConfig";
@@ -72,9 +73,8 @@ const TIME_SLOTS: { value: string; label: string }[] = [
 
 const LABEL_ICONS: Record<string, string> = { Home: "🏠", Work: "💼", Other: "📍" };
 
-// Matches the mobile app's per-service cap for mehendi hands. Exported so
-// CategoryPage's mehendi cart (add/remove before checkout) uses the same cap.
-export const MAX_MEHENDI_HANDS = 25;
+// Per-service cap for mehendi hands (shared with CategoryPage's mehendi cart; see lib/limits).
+export { MAX_MEHENDI_HANDS };
 
 // A cart item is a mehendi hand design (choose 1–25 hands) when it resolves to
 // a hand-pricing key — either explicitly or derived from its name.

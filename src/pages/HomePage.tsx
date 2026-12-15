@@ -5,6 +5,8 @@ import client from "../api/client";
 import { useAppConfig } from "../hooks/useAppConfig";
 import { CategoryIcon, catConfigKey, WomenSalonIcon } from "../components/CategoryIcon";
 import { GroupedCategory, Service, toUrlSlug, useServices } from "../lib/catalog";
+import OptimizedImg, { SIZES_THUMB } from "../components/OptimizedImg";
+import { isBeautyCategoryName, isCelebrationCategoryLike } from "../lib/publicCatalog";
 import { SavedLocation, getSavedLocation, persistLocation, geocodePosition, getSavedLocationLabel } from "../lib/location";
 import { safeExternalUrl } from "../lib/safeUrl";
 
@@ -246,7 +248,9 @@ function LocationPromptModal({ onDone, onClose }: { onDone: (loc: SavedLocation)
 
 // ─── Location hook ─────────────────────────────────────────────────────────────
 function useLocation() {
-  const [locationText, setLocationText] = useState(() => getSavedLocationLabel());
+  // Read from storage after mount (the page is prerendered; hydration must see the same markup as the server).
+  const [locationText, setLocationText] = useState("");
+  useEffect(() => { setLocationText(getSavedLocationLabel()); }, []);
   const [showPicker, setShowPicker] = useState(false);
 
   const applyLocation = (loc: SavedLocation) => {
@@ -254,6 +258,15 @@ function useLocation() {
   };
 
   return { locationText, showPicker, setShowPicker, applyLocation };
+}
+
+// A real link to the category page; a category with nothing bookable yet keeps the old "coming soon" button
+// (there is no page for it to open).
+function CatLink({ cat, comingSoon, onComingSoon, className, children }: {
+  cat: GroupedCategory; comingSoon: boolean; onComingSoon: () => void; className: string; children: React.ReactNode;
+}) {
+  if (comingSoon) return <button type="button" onClick={onComingSoon} className={className}>{children}</button>;
+  return <Link to={`/category/${toUrlSlug(cat)}`} className={className}>{children}</Link>;
 }
 
 // ─── Main component ────────────────────────────────────────────────────────────
@@ -266,7 +279,10 @@ export default function HomePage({ onLoginClick }: Props) {
   const [banners, setBanners] = useState<any[]>([]);
   const [bannerIndex, setBannerIndex] = useState(0);
   const { emergency, defaultBannerEnabled, homeIconAnimationEnabled, homeIconAnimation, homeTheme } = useAppConfig();
-  const [showLocationPrompt, setShowLocationPrompt] = useState(() => !getSavedLocation());
+  // Opened after mount for first-time visitors only: it is never part of the prerendered HTML (a full-screen
+  // overlay in the static page would hide the content from users and crawlers alike).
+  const [showLocationPrompt, setShowLocationPrompt] = useState(false);
+  useEffect(() => { if (!getSavedLocation()) setShowLocationPrompt(true); }, []);
 
   // Ref on the "Popular Services" heading so the promo banner CTA can scroll to it.
   const servicesRef = useRef<HTMLDivElement | null>(null);
@@ -304,15 +320,8 @@ export default function HomePage({ onLoginClick }: Props) {
   // Beauty is presented as one bundled landing page on Home. Its underlying
   // catalog categories remain available inside /beauty-for-women, but should
   // not appear as duplicate cards alongside the bundle.
-  const isBeautyCategory = (category: GroupedCategory) => {
-    const name = category.name.toLowerCase();
-    return name === "salon for women" || name === "hair studio for women" ||
-      name === "makeup saree styling" || name === "makeup, saree & styling";
-  };
-  const isCelebrationCategory = (category: GroupedCategory) => {
-    const name = `${category.name} ${category.slug}`.toLowerCase();
-    return /celebration|cake|bakery|bake/.test(name);
-  };
+  const isBeautyCategory = (category: GroupedCategory) => isBeautyCategoryName(category.name);
+  const isCelebrationCategory = (category: GroupedCategory) => isCelebrationCategoryLike(category);
   const filteredCategories: GroupedCategory[] = q
     ? categories.filter(
         (c) => !isCelebrationCategory(c) &&
@@ -393,8 +402,8 @@ export default function HomePage({ onLoginClick }: Props) {
 
   // A service result deep-links into its category page, which scrolls to the
   // service card (or opens the variant picker for nested options).
-  const openService = (svc: Service, cat: GroupedCategory) =>
-    navigate(`/category/${toUrlSlug(cat)}?service=${svc._id}`);
+  const serviceHref = (svc: Service, cat: GroupedCategory) => `/category/${toUrlSlug(cat)}?service=${svc._id}`;
+  const openService = (svc: Service, cat: GroupedCategory) => navigate(serviceHref(svc, cat));
 
   // Admin banner click target — the admin-chosen service (deep-links into its
   // category page like a search result), when it exists and is bookable.
@@ -422,6 +431,7 @@ export default function HomePage({ onLoginClick }: Props) {
       {/* ── Black header ── */}
       <div className="bg-[#0A0A0A] px-4 pt-5 pb-5">
         <div className="max-w-6xl mx-auto">
+          <h1 className="sr-only">QuickQare — home services in Kolkata: AC, beauty and salon, hair, makeup and mehendi</h1>
           {/* Location row */}
           <button
             onClick={() => loc.setShowPicker(true)}
@@ -430,7 +440,7 @@ export default function HomePage({ onLoginClick }: Props) {
             <div>
               <div className="flex items-center gap-1.5 mb-1">
                 <PinIcon size={11} color="rgba(255,255,255,0.5)"/>
-                <span className="text-[9px] tracking-[1.6px] font-bold text-white/40 uppercase">Your Location</span>
+                <span className="text-[9px] tracking-[1.6px] font-bold text-white/60 uppercase">Your Location</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-white font-bold text-base tracking-tight leading-tight">
@@ -565,12 +575,12 @@ export default function HomePage({ onLoginClick }: Props) {
                       >
                         {s.badge}
                       </span>
-                      <h3
+                      <h2
                         className="text-white font-extrabold text-xl sm:text-[32px] leading-[1.03] tracking-[-0.035em] text-balance"
                         style={{ animationDelay: "0.10s", textShadow: "0 2px 20px rgba(0,0,0,.18)" }}
                       >
                         {s.title}
-                      </h3>
+                      </h2>
                       <p
                         className="text-white/90 text-[11.5px] sm:text-sm mt-1.5 leading-snug max-w-[42ch] line-clamp-2"
                         style={{ animationDelay: "0.16s" }}
@@ -624,9 +634,11 @@ export default function HomePage({ onLoginClick }: Props) {
                 {filteredCategories.map((cat, i) => {
                   const animClass = iconAnimClass(catConfigKey(cat.slug));
                   return (
-                  <button
+                  <CatLink
                     key={cat.id}
-                    onClick={() => openCategory(cat)}
+                    cat={cat}
+                    comingSoon={isCategoryComingSoon(cat)}
+                    onComingSoon={() => openCategory(cat)}
                     className="flex flex-col items-center gap-2 shrink-0 w-[72px] group"
                   >
                     {/* Float loop lives on the wrapper so the inner hover
@@ -642,7 +654,7 @@ export default function HomePage({ onLoginClick }: Props) {
                     <span className="text-[11px] font-bold text-center leading-tight tracking-tight text-[#6B7280] group-hover:text-ink transition-colors">
                       {cat.name.charAt(0).toUpperCase() + cat.name.slice(1)}
                     </span>
-                  </button>
+                  </CatLink>
                   );
                 })}
                 {/* Beauty — its categories are bundled out of the list above,
@@ -806,18 +818,18 @@ export default function HomePage({ onLoginClick }: Props) {
                   {serviceResults.map(({ svc, cat }) => {
                     const img = (svc.webImageUrl?.trim() || svc.imageUrl?.trim() || "");
                     return (
-                      <button
+                      <Link
                         key={svc._id}
-                        onClick={() => openService(svc, cat)}
+                        to={serviceHref(svc, cat)}
                         className="bg-white rounded-2xl p-3 flex items-center gap-3 text-left shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 group"
                       >
                         <div className="w-14 h-14 rounded-xl bg-gray-50 overflow-hidden flex items-center justify-center shrink-0">
                           {img ? (
-                            <img
+                            <OptimizedImg
                               src={img}
                               alt={svc.name}
+                              sizes={SIZES_THUMB}
                               className="w-full h-full object-cover"
-                              loading="lazy"
                               onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                             />
                           ) : (
@@ -832,7 +844,7 @@ export default function HomePage({ onLoginClick }: Props) {
                         <svg className="w-3.5 h-3.5 text-gray-300 group-hover:text-ink transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7"/>
                         </svg>
-                      </button>
+                      </Link>
                     );
                   })}
                 </div>
@@ -852,7 +864,7 @@ export default function HomePage({ onLoginClick }: Props) {
                 >
                   <div className="relative w-full aspect-[4/3] overflow-hidden bg-gradient-to-br from-[#b8eee7] via-[#8fd9d0] to-[#4daba8]">
                     {homeTheme.categoryIcons.womenSalon ? (
-                      <img src={homeTheme.categoryIcons.womenSalon} alt="Women’s Salon & Self-Care" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                      <OptimizedImg priority src={homeTheme.categoryIcons.womenSalon} alt="Women’s Salon & Self-Care" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
                     ) : (
                       <>
                         <div className="absolute inset-0 opacity-35" style={{ backgroundImage: "linear-gradient(135deg, transparent 35%, rgba(255,255,255,.55) 35%, rgba(255,255,255,.55) 37%, transparent 37%), linear-gradient(45deg, transparent 60%, rgba(255,255,255,.35) 60%, rgba(255,255,255,.35) 62%, transparent 62%)" }} />
@@ -869,18 +881,20 @@ export default function HomePage({ onLoginClick }: Props) {
                 </Link>
               )}
               {filteredCategories.map((cat, index) => (
-                <button
+                <CatLink
                   key={cat.id}
-                  onClick={() => openCategory(cat)}
+                  cat={cat}
+                  comingSoon={isCategoryComingSoon(cat)}
+                  onComingSoon={() => openCategory(cat)}
                   className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 text-left group"
                 >
                   <div className="relative w-full aspect-[4/3] bg-gray-100 overflow-hidden">
                     {cat.imageUrl ? (
-                      <img
+                      <OptimizedImg
                         src={cat.imageUrl}
                         alt={cat.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        loading="lazy"
+                        priority={index === 0}
                         onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                       />
                     ) : (
@@ -909,7 +923,7 @@ export default function HomePage({ onLoginClick }: Props) {
                       </p>
                     </div>
                   </div>
-                </button>
+                </CatLink>
               ))}
               </div>
               </>
@@ -925,18 +939,17 @@ export default function HomePage({ onLoginClick }: Props) {
                 {topServices.map(({ svc, cat }) => {
                   const img = svc.webImageUrl?.trim() || svc.imageUrl?.trim() || "";
                   return (
-                    <button
+                    <Link
                       key={svc._id}
-                      onClick={() => openService(svc, cat)}
+                      to={serviceHref(svc, cat)}
                       className="bg-white rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300 text-left group"
                     >
                       <div className="relative w-full aspect-[4/3] bg-gray-100 overflow-hidden">
                         {img ? (
-                          <img
+                          <OptimizedImg
                             src={img}
                             alt={svc.name}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                            loading="lazy"
                             onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                           />
                         ) : (
@@ -952,7 +965,7 @@ export default function HomePage({ onLoginClick }: Props) {
                         <p className="text-[10px] text-muted -mb-0.5">from</p>
                         <p className="font-extrabold text-ink text-sm">₹{svc.price}</p>
                       </div>
-                    </button>
+                    </Link>
                   );
                 })}
               </div>

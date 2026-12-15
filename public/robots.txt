@@ -1,0 +1,9 @@
+# QuickQare — https://quickqare.in
+# Everything public is crawlable, including the JavaScript, CSS and images pages need to render.
+# Private screens (cart, bookings, profile, complaints, referral) are deliberately NOT disallowed:
+# they answer with "noindex", and crawlers can only obey a noindex they are allowed to fetch.
+# robots.txt is a crawling hint, not a security control — those pages are protected by login.
+User-agent: *
+Allow: /
+
+Sitemap: https://quickqare.in/sitemap.xml

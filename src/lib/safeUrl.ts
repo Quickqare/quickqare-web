@@ -9,6 +9,8 @@
 // saved before that guard existed are still in the database, so the render path
 // has to check as well.
 
+import { SITE_ORIGIN } from "../seo/site";
+
 const SAFE_PROTOCOLS = new Set(["http:", "https:"]);
 
 // Returns the URL when it is safe to use as an href, otherwise null so the caller
@@ -22,7 +24,7 @@ export function safeExternalUrl(raw: unknown): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   try {
-    const parsed = new URL(trimmed, window.location.origin);
+    const parsed = new URL(trimmed, SITE_ORIGIN) /* fixed base: identical on the server (prerender) and in the browser */;
     return SAFE_PROTOCOLS.has(parsed.protocol) ? parsed.href : null;
   } catch {
     return null;

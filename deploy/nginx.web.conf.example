@@ -1,0 +1,169 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# quickqare.in — web host (Phase 3 SEO / rendering / performance)           EXAMPLE
+#
+# NOT APPLIED to production. Review, then follow docs/phase-3-deployment-checklist.md.
+# scripts/serve-dist.mjs implements the same routing rules so they can be tested locally
+# (npm run serve:dist, then node scripts/verify-seo.mjs --base http://127.0.0.1:4181).
+# This file itself has NOT been run through `nginx -t` (no nginx in the build environment): do that first.
+#
+# What it does
+#   • http → https and www → quickqare.in in ONE hop (no chains), query string kept (utm_*, gclid… survive)
+#   • /path/ → /path (301), /index.html → / (301), /x.html → 404 (one URL per page)
+#   • prerendered pages are real files: /terms → terms.html, /category/ac → category/ac.html (HTTP 200)
+#   • cart / bookings / profile / complaints / referral → app-shell.html, HTTP 200 + X-Robots-Tag: noindex, nofollow
+#   • anything else → HTTP 404 (404.html is a client-only shell, so a category added after the last build still
+#     works for people, while search engines see a 404 until the next build)
+#   • /api/* on this host → 404 JSON (the API lives on api.quickqare.in; the SPA fallback must never answer it)
+#   • gzip (and Brotli if the module is installed), immutable caching for hashed files, revalidation for HTML
+#
+# Layout: /var/www/quickqare-web/dist  = the output of `npm run build` (index.html, terms.html, category/*.html,
+#         404.html, app-shell.html, assets/, img/, og/, robots.txt, sitemap.xml)
+# ──────────────────────────────────────────────────────────────────────────────
+
+# Shared security headers. nginx does NOT inherit add_header into a location that sets its own add_header,
+# so every location that adds a header must `include` this snippet again.
+# → save as /etc/nginx/snippets/qq-security-headers.conf
+#
+#   add_header X-Frame-Options "SAMEORIGIN" always;
+#   add_header X-Content-Type-Options "nosniff" always;
+#   add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+#   add_header Permissions-Policy "camera=(), microphone=()" always;
+#   add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+#   add_header Content-Security-Policy "<keep the CSP that production sends today — see docs/nginx-csp-change.md>" always;
+
+# 1) Plain HTTP: one hop straight to the canonical https origin.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name quickqare.in www.quickqare.in;
+
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://quickqare.in$request_uri; }
+}
+
+# 2) https://www → apex (needs a certificate that covers www.quickqare.in).
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name www.quickqare.in;
+
+    ssl_certificate     /etc/letsencrypt/live/quickqare.in/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/quickqare.in/privkey.pem;
+
+    return 301 https://quickqare.in$request_uri;
+}
+
+# 3) The site.
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name quickqare.in;
+
+    ssl_certificate     /etc/letsencrypt/live/quickqare.in/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/quickqare.in/privkey.pem;
+
+    root /var/www/quickqare-web/dist;
+    index index.html;
+    charset utf-8;
+
+    include snippets/qq-security-headers.conf;
+
+    # ── compression ──────────────────────────────────────────────────────────
+    gzip on;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_proxied any;
+    gzip_types text/plain text/css text/xml application/xml application/json application/javascript image/svg+xml;
+    # If ngx_brotli is installed (optional; gzip alone is fine):
+    # brotli on;
+    # brotli_comp_level 5;
+    # brotli_types text/plain text/css text/xml application/xml application/json application/javascript image/svg+xml;
+
+    # ── canonical URL rules (rewrites run before location matching) ─────────
+    # /terms/  →  /terms   (query string is carried over automatically)
+    rewrite ^/(.+)/$ /$1 permanent;
+    # /index.html → /
+    rewrite ^/index\.html$ / permanent;
+
+    # ── the API is NOT on this host ─────────────────────────────────────────
+    location ^~ /api/ {
+        default_type application/json;
+        add_header X-Robots-Tag "noindex" always;
+        return 404 '{"success":false,"message":"Not found"}';
+    }
+
+    # ── content-hashed files: cache for a year ──────────────────────────────
+    location ^~ /assets/ {
+        access_log off;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+    # Optimised pictures: the file name carries a content version (see scripts/optimize-images.mjs).
+    location ^~ /img/ {
+        access_log off;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+    # Social image / favicon: not content-hashed → a week.
+    location ^~ /og/ {
+        add_header Cache-Control "public, max-age=604800" always;
+        try_files $uri =404;
+    }
+    location = /favicon.svg {
+        add_header Cache-Control "public, max-age=604800" always;
+    }
+
+    # ── crawler files ───────────────────────────────────────────────────────
+    location = /robots.txt {
+        default_type text/plain;
+        add_header Cache-Control "public, max-age=3600" always;
+        try_files /robots.txt =404;
+    }
+    location = /sitemap.xml {
+        default_type application/xml;
+        add_header Cache-Control "public, max-age=3600" always;
+        try_files /sitemap.xml =404;
+    }
+
+    # Domain-verification / app-link files must be real files, never the SPA (add assetlinks.json here when it exists).
+    location ^~ /.well-known/ {
+        try_files $uri =404;
+    }
+
+    # ── private / transactional screens: HTTP 200, but never indexed ────────
+    location ~ ^/(cart|bookings|profile|complaints|referral)(/|$) {
+        include snippets/qq-security-headers.conf;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Cache-Control "no-cache" always;
+        try_files /app-shell.html =404;
+    }
+
+    # ── prerendered pages ───────────────────────────────────────────────────
+    location = / {
+        include snippets/qq-security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files /index.html =404;
+    }
+    # /terms → terms.html, /category/ac → category/ac.html.  Direct requests for *.html are refused below,
+    # so every page has exactly one URL; try_files' internal redirect to the .html file is allowed.
+    location / {
+        include snippets/qq-security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri.html $uri =404;
+    }
+    location ~ \.html$ {
+        internal;
+        include snippets/qq-security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # ── real 404 (status 404, noindex) ──────────────────────────────────────
+    error_page 404 /404.html;
+    location = /404.html {
+        internal;
+        include snippets/qq-security-headers.conf;
+        add_header X-Robots-Tag "noindex" always;
+        add_header Cache-Control "no-cache" always;
+    }
+}

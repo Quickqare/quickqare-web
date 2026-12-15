@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "../contexts/CartContext";
 import type { CartItem } from "../components/BookingModal";
-import { MAX_MEHENDI_HANDS } from "../components/BookingModal";
+import OptimizedImg, { SIZES_THUMB } from "../components/OptimizedImg";
+import { MAX_MEHENDI_HANDS } from "../lib/limits";
 import CakeCustomizerModal from "../components/CakeCustomizerModal";
 import PhotoCarousel from "../components/PhotoCarousel";
 import {
@@ -39,7 +40,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
   const navigate = useNavigate();
   const { user } = useAuth();
   const { items, addItem, updateQuantity } = useCart();
-  const { services, categories, loading } = useServices();
+  const { services, categories, loading } = useServices(slug ? [slug] : undefined);
 
   const [acPicker, setAcPicker] = useState<{ base: Service; variants: Service[] } | null>(null);
   const [cakePicker, setCakePicker] = useState<Service | null>(null);
@@ -296,7 +297,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
     return (
       <div className="max-w-6xl mx-auto px-4 py-20 text-center">
         <p className="text-4xl mb-3">🤔</p>
-        <p className="font-semibold text-ink mb-1">Category not found</p>
+        <h1 className="font-semibold text-ink mb-1">Category not found</h1>
         <p className="text-sm text-muted mb-5">This category may have moved or is no longer available.</p>
         <Link to="/" className="btn-primary inline-block px-6">Back to home</Link>
       </div>
@@ -361,7 +362,7 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-              {catServices.map((svc) => {
+              {catServices.map((svc, svcIndex) => {
                 // Web-only photo gallery (webMedia360) — arrows + dots on the
                 // card when there's more than one photo; a single web photo
                 // takes over as the card image. The app's gallery (media360)
@@ -387,11 +388,11 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
                           intervalMs={(Number(svc.webAutoSlideSeconds) > 0 ? Number(svc.webAutoSlideSeconds) : 3) * 1000}
                         />
                       ) : img ? (
-                        <img
+                        <OptimizedImg
                           src={img}
                           alt={svc.name}
                           className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
-                          loading="lazy"
+                          priority={svcIndex === 0}
                           onError={(e) => {
                             const el = e.target as HTMLImageElement;
                             el.style.display = "none";
@@ -566,9 +567,10 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
                 {(() => {
                   const baseImg = acPicker.base.webImageUrl?.trim() || acPicker.base.imageUrl?.trim() || "";
                   return baseImg ? (
-                    <img
+                    <OptimizedImg
                       src={baseImg}
                       alt={acPicker.base.name}
+                      sizes={SIZES_THUMB}
                       className="w-11 h-11 rounded-lg object-cover shrink-0"
                       onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                     />
@@ -600,11 +602,11 @@ export default function CategoryPage({ onLoginClick }: { onLoginClick: () => voi
                   >
                     <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-100 shrink-0">
                       {vImg ? (
-                        <img
+                        <OptimizedImg
                           src={vImg}
                           alt={v.name}
+                          sizes={SIZES_THUMB}
                           className="w-full h-full object-cover"
-                          loading="lazy"
                           onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                         />
                       ) : (

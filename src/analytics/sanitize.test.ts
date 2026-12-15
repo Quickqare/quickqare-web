@@ -68,7 +68,7 @@ describe("Clarity masking is wired onto sensitive UI", () => {
     const app = read("App.tsx");
     expect(app).toMatch(/const sensitive = /);
     expect(app).toMatch(/const requireAuth = \(el: ReactNode\) => sensitive\(/);
-    expect(app).toMatch(/sensitive\(<DeleteAccountPage/);
-    expect(app).toMatch(/sensitive\(<RegisterProfessionalPage/);
+    expect(app).toMatch(/sensitive\(<PAGES\.deleteAccount/);
+    expect(app).toMatch(/sensitive\(<PAGES\.register/);
   });
 });

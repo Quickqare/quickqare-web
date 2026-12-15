@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, Link } from "react-router-dom";
 import client from "../api/client";
-
-type PolicyType = "privacy" | "terms" | "refund" | "anti_discrimination";
+import { getPolicy, policyText, seedPolicy, type PolicyType } from "../data/publicData";
 
 const POLICY_META: Record<PolicyType, { title: string; description: string }> = {
   privacy: {
@@ -42,22 +41,34 @@ export default function PolicyPage() {
   const policyType = policyTypeFromPath(pathname);
   const meta = POLICY_META[policyType] ?? POLICY_META.privacy;
 
-  const [content, setContent] = useState("");
-  const [loading, setLoading] = useState(true);
+  // The build-time copy (rendered into the static page) shows immediately; the live copy replaces it as soon
+  // as it arrives. If the live request fails the page keeps the build-time text (stating its date) rather than
+  // showing an error for a policy the visitor can already read.
+  const [stored, setStored] = useState(() => getPolicy(policyType));
+  const [loading, setLoading] = useState(() => !getPolicy(policyType));
   const [error, setError] = useState("");
 
   useEffect(() => {
-    setLoading(true);
+    setStored(getPolicy(policyType));
+    setLoading(!getPolicy(policyType));
     setError("");
+    let cancelled = false;
     client
       .get(`/api/policies/${policyType}`)
       .then((res) => {
-        const raw = res.data?.data?.content ?? "";
-        setContent(raw.replace(/<[^>]+>/g, "").trim());
+        if (cancelled) return;
+        const value = { content: policyText(res.data?.data?.content), updatedAt: res.data?.data?.updatedAt as string | undefined };
+        seedPolicy(policyType, value);
+        setStored(value);
       })
-      .catch(() => setError("Could not load this policy. Please try again later."))
-      .finally(() => setLoading(false));
+      .catch(() => { if (!cancelled && !getPolicy(policyType)) setError("Could not load this policy. Please try again later."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [policyType]);
+  const content = stored?.content ?? "";
+  const updated = stored?.updatedAt && !Number.isNaN(Date.parse(stored.updatedAt))
+    ? new Date(stored.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })
+    : "";
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-12">
@@ -83,9 +94,12 @@ export default function PolicyPage() {
         ) : error ? (
           <p className="text-red-600 text-sm text-center py-8">{error}</p>
         ) : content ? (
-          <div className="prose prose-sm max-w-none text-ink leading-7 whitespace-pre-line">
-            {content}
-          </div>
+          <>
+            {updated && <p className="text-xs text-muted mb-4">Last updated: {updated}</p>}
+            <div className="prose prose-sm max-w-none text-ink leading-7 whitespace-pre-line">
+              {content}
+            </div>
+          </>
         ) : (
           <p className="text-muted text-sm text-center py-8">
             This policy is currently being updated. Please check back soon.

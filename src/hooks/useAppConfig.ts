@@ -179,6 +179,12 @@ function parseConfig(data: any): AppConfig {
   };
 }
 
+/** Seeds the config from the build-time snapshot (public fields only) so prerendered pages — contact details,
+ *  footer links, the Women's Salon tile — render with real values on the first paint. The live poll replaces it. */
+export function seedAppConfig(raw: unknown): void {
+  if (!cached) cached = parseConfig(raw);
+}
+
 // ─── One shared poller for the whole app ──────────────────────────────────────
 // The request, the interval and the visibilitychange listener live at module
 // scope, shared by every subscriber, rather than one set per hook call. They

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { LEGAL_NAME } from "../seo/site";
 import { useAppConfig, SocialLinks } from "../hooks/useAppConfig";
 import { safeExternalUrl } from "../lib/safeUrl";
 import { isAnalyticsEnabled } from "../analytics/config";
@@ -137,7 +138,7 @@ export default function Footer() {
 
         <div className="mt-12 pt-6 border-t border-white/10 text-center md:text-left">
           <p className="text-xs text-white/45 mb-2">
-            QuickQare is a brand of [Qarehub Technologies Private Limited].
+            QuickQare is a brand of {LEGAL_NAME}.
           </p>
           <span className="text-xs text-white/35">
             © {new Date().getFullYear()} QuickQare. All rights reserved.

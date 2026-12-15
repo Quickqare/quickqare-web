@@ -5,11 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "node scripts/optimize-images.mjs && tsc && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs --out dist --ssr dist-ssr",
+    "build:client": "tsc && vite build",
+    "images": "node scripts/optimize-images.mjs",
+    "prerender": "node scripts/prerender.mjs --out dist --ssr dist-ssr",
+    "serve:dist": "node scripts/serve-dist.mjs --dir dist --port 4181",
+    "verify:seo": "node scripts/verify-seo.mjs --dir dist",
     "preview": "vite preview",
     "test": "vitest run",
-    "build:analytics": "tsc && vite build --mode analytics --outDir dist-analytics --emptyOutDir",
-    "preview:analytics": "vite preview --outDir dist-analytics --host 127.0.0.1 --port 4173 --strictPort"
+    "build:analytics": "node scripts/optimize-images.mjs && tsc && vite build --mode analytics --outDir dist-analytics --emptyOutDir && vite build --mode analytics --ssr src/entry-server.tsx --outDir dist-analytics-ssr --emptyOutDir && node scripts/prerender.mjs --out dist-analytics --ssr dist-analytics-ssr",
+    "preview:analytics": "node scripts/serve-dist.mjs --dir dist-analytics --port 4173 --api-proxy https://api.quickqare.in"
   },
   "dependencies": {
     "axios": "^1.20.0",
@@ -27,6 +32,7 @@
     "autoprefixer": "^10.4.19",
     "jsdom": "^29.1.1",
     "postcss": "^8.4.39",
+    "sharp": "^0.35.6",
     "tailwindcss": "^3.4.6",
     "typescript": "^5.5.3",
     "vite": "^5.3.4",

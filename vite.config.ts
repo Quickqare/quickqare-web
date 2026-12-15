@@ -102,6 +102,11 @@ function cspPlugin(apiBaseUrl: string, analytics: boolean): Plugin {
       return {
         html,
         tags: [
+          // The session probe (/api/auth/me) fires at startup; when the API is on another origin, open that
+          // connection while the scripts download instead of after they run.
+          ...(apiOrigin
+            ? [{ tag: "link", injectTo: "head-prepend" as const, attrs: { rel: "preconnect", href: apiOrigin, crossorigin: "use-credentials" } }]
+            : []),
           {
             tag: "meta",
             injectTo: "head-prepend",
@@ -120,6 +125,12 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), cspPlugin(env.VITE_API_BASE_URL || "", analytics)],
     // `vite build --mode analytics` is the analytics-enabled test build (npm run build:analytics).
     define: analytics ? { "import.meta.env.VITE_ANALYTICS_ENABLED": JSON.stringify("true") } : {},
+    build: {
+      // Lets the prerender add <link rel="modulepreload"> for the page chunk of each static page.
+      manifest: true,
+    },
+    // Build-time prerender (scripts/prerender.mjs) bundles src/entry-server.tsx with `vite build --ssr`.
+    ssr: { noExternal: ["react-router-dom"] },
     server: {
       port: 5174,
       proxy: {

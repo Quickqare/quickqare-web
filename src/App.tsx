@@ -1,26 +1,56 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Routes, Route, Navigate, Link, useNavigate } from "react-router-dom";
+import { Routes, Route, Link } from "react-router-dom";
 import { useAuth } from "./contexts/AuthContext";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
-import HomePage from "./pages/HomePage";
-import MyBookingsPage from "./pages/MyBookingsPage";
-import ProfilePage from "./pages/ProfilePage";
-import PolicyPage from "./pages/PolicyPage";
-import ContactUsPage from "./pages/ContactUsPage";
-import DeleteAccountPage from "./pages/DeleteAccountPage";
-import RegisterProfessionalPage from "./pages/RegisterProfessionalPage";
-import BookingStatusPage from "./pages/BookingStatusPage";
-import ComplaintsPage from "./pages/ComplaintsPage";
-import ReferralPage from "./pages/ReferralPage";
 import LoginModal from "./components/LoginModal";
 import RatingModal from "./components/RatingModal";
-import CategoryPage from "./pages/CategoryPage";
-import CartPage from "./pages/CartPage";
-import BeautyWomenPreviewPage from "./pages/BeautyWomenPreviewPage";
+import { lazyPage, PageSpinner } from "./lib/lazyPage";
+import { matchPattern } from "./seo/routes";
+import { RouteSeo } from "./seo/Seo";
 import ConsentBanner from "./consent/ConsentBanner";
 import AnalyticsRouteTracker from "./analytics/AnalyticsRouteTracker";
 import client from "./api/client";
+
+// Every page is its own chunk: the first load only downloads the page being visited. The pages that are
+// prerendered are preloaded before hydration (see entry-client) so the first render is never a spinner.
+export const PAGES = {
+  home: lazyPage(() => import("./pages/HomePage")),
+  beauty: lazyPage(() => import("./pages/BeautyWomenPreviewPage")),
+  category: lazyPage(() => import("./pages/CategoryPage")),
+  cart: lazyPage(() => import("./pages/CartPage")),
+  bookings: lazyPage(() => import("./pages/MyBookingsPage")),
+  booking: lazyPage(() => import("./pages/BookingStatusPage")),
+  profile: lazyPage(() => import("./pages/ProfilePage")),
+  complaints: lazyPage(() => import("./pages/ComplaintsPage")),
+  referral: lazyPage(() => import("./pages/ReferralPage")),
+  policy: lazyPage(() => import("./pages/PolicyPage")),
+  contact: lazyPage(() => import("./pages/ContactUsPage")),
+  deleteAccount: lazyPage(() => import("./pages/DeleteAccountPage")),
+  register: lazyPage(() => import("./pages/RegisterProfessionalPage")),
+  notFound: lazyPage(() => import("./pages/NotFoundPage")),
+};
+
+const PRELOAD: ReadonlyArray<[string, { preload: () => Promise<void> }]> = [
+  ["/", PAGES.home], ["/beauty-for-women", PAGES.beauty], ["/category/:slug", PAGES.category], ["/cart", PAGES.cart],
+  ["/bookings", PAGES.bookings], ["/bookings/:id", PAGES.booking], ["/profile", PAGES.profile], ["/complaints", PAGES.complaints],
+  ["/complaints/new", PAGES.complaints], ["/referral", PAGES.referral], ["/privacy-policy", PAGES.policy], ["/terms", PAGES.policy],
+  ["/refund-policy", PAGES.policy], ["/anti-discrimination-policy", PAGES.policy], ["/contact-us", PAGES.contact],
+  ["/delete-account", PAGES.deleteAccount], ["/register-professional", PAGES.register],
+];
+
+/** Loads the chunk for a URL (before hydration, and by the prerender) so it can render synchronously. */
+export function preloadRoute(pathname: string): Promise<void> {
+  const hit = PRELOAD.find(([pattern]) => matchPattern(pattern, pathname));
+  return (hit ? hit[1] : PAGES.notFound).preload();
+}
+
+/** Mounted flag: true only in the browser after hydration, so client-only UI never mismatches the prerendered HTML. */
+function useMounted(): boolean {
+  const [m, setM] = useState(false);
+  useEffect(() => setM(true), []);
+  return m;
+}
 
 // Gate for authenticated routes. A logged-out visitor who reaches one — e.g.
 // via the footer's "My bookings" or "Refer & earn" links — used to be silently
@@ -29,12 +59,14 @@ import client from "./api/client";
 // successful login (which sets `user` in context) re-renders straight into the
 // page they asked for, with no destination lost.
 function RequireAuth({ onLoginClick, children }: { onLoginClick: () => void; children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
 
   useEffect(() => {
-    if (!user) onLoginClick();
-  }, [user, onLoginClick]);
+    if (!loading && !user) onLoginClick();
+  }, [user, loading, onLoginClick]);
 
+  // The session is still being checked: neither the page nor the login prompt yet.
+  if (loading) return <PageSpinner />;
   if (user) return <>{children}</>;
 
   return (
@@ -51,8 +83,8 @@ function RequireAuth({ onLoginClick, children }: { onLoginClick: () => void; chi
 }
 
 function AppInner() {
-  const { user, loading } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
+  const mounted = useMounted();
   const [showLogin, setShowLogin] = useState(false);
   const [pendingRating, setPendingRating] = useState<{ bookingId: string } | null>(null);
 
@@ -73,14 +105,6 @@ function AppInner() {
   // Stable so RequireAuth's effect doesn't re-fire the modal on every render.
   const openLogin = useCallback(() => setShowLogin(true), []);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-bg flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
   // Screens with personal data are masked from session recording (Microsoft Clarity).
   // `contents` keeps the wrapper out of layout.
   const sensitive = (el: ReactNode) => (
@@ -93,26 +117,28 @@ function AppInner() {
   return (
     <>
       <Navbar onLoginClick={() => setShowLogin(true)} />
+      <RouteSeo />
       <div className="pt-14">
         <Routes>
-          <Route path="/" element={<HomePage onLoginClick={() => setShowLogin(true)} />} />
-          <Route path="/beauty-for-women" element={<BeautyWomenPreviewPage onLoginClick={() => setShowLogin(true)} />} />
-          <Route path="/category/:catSlug" element={<CategoryPage onLoginClick={() => setShowLogin(true)} />} />
-          <Route path="/cart" element={requireAuth(<CartPage />)} />
-          <Route path="/bookings" element={requireAuth(<MyBookingsPage />)} />
-          <Route path="/bookings/:bookingId" element={requireAuth(<BookingStatusPage />)} />
-          <Route path="/profile" element={requireAuth(<ProfilePage />)} />
-          <Route path="/complaints" element={requireAuth(<ComplaintsPage />)} />
-          <Route path="/complaints/new" element={requireAuth(<ComplaintsPage />)} />
-          <Route path="/referral" element={requireAuth(<ReferralPage />)} />
-          <Route path="/privacy-policy" element={<PolicyPage />} />
-          <Route path="/terms" element={<PolicyPage />} />
-          <Route path="/refund-policy" element={<PolicyPage />} />
-          <Route path="/anti-discrimination-policy" element={<PolicyPage />} />
-          <Route path="/contact-us" element={<ContactUsPage />} />
-          <Route path="/delete-account" element={sensitive(<DeleteAccountPage onLoginClick={openLogin} />)} />
-          <Route path="/register-professional" element={sensitive(<RegisterProfessionalPage />)} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="/" element={<PAGES.home onLoginClick={() => setShowLogin(true)} />} />
+          <Route path="/beauty-for-women" element={<PAGES.beauty onLoginClick={() => setShowLogin(true)} />} />
+          <Route path="/category/:catSlug" element={<PAGES.category onLoginClick={() => setShowLogin(true)} />} />
+          <Route path="/cart" element={requireAuth(<PAGES.cart />)} />
+          <Route path="/bookings" element={requireAuth(<PAGES.bookings />)} />
+          <Route path="/bookings/:bookingId" element={requireAuth(<PAGES.booking />)} />
+          <Route path="/profile" element={requireAuth(<PAGES.profile />)} />
+          <Route path="/complaints" element={requireAuth(<PAGES.complaints />)} />
+          <Route path="/complaints/new" element={requireAuth(<PAGES.complaints />)} />
+          <Route path="/referral" element={requireAuth(<PAGES.referral />)} />
+          <Route path="/privacy-policy" element={<PAGES.policy />} />
+          <Route path="/terms" element={<PAGES.policy />} />
+          <Route path="/refund-policy" element={<PAGES.policy />} />
+          <Route path="/anti-discrimination-policy" element={<PAGES.policy />} />
+          <Route path="/contact-us" element={<PAGES.contact />} />
+          <Route path="/delete-account" element={sensitive(<PAGES.deleteAccount onLoginClick={openLogin} />)} />
+          <Route path="/register-professional" element={sensitive(<PAGES.register />)} />
+          {/* Unknown URL: a real "not found" page (the server answers it with HTTP 404), not a redirect to home. */}
+          <Route path="*" element={<PAGES.notFound />} />
         </Routes>
       </div>
 
@@ -120,8 +146,9 @@ function AppInner() {
           previously it lived only inline inside HomePage. */}
       <Footer />
 
-      <AnalyticsRouteTracker />
-      <ConsentBanner />
+      {/* Browser-only UI: rendered after hydration so it can never differ from the prerendered HTML. */}
+      {mounted && <AnalyticsRouteTracker />}
+      {mounted && <ConsentBanner />}
 
       {showLogin && <LoginModal onClose={() => { setShowLogin(false); checkPendingRating(); }} />}
 

@@ -1,3 +1,4 @@
+import OptimizedImg from "./OptimizedImg";
 import { useEffect, useState } from "react";
 import PhotoViewer from "./PhotoViewer";
 
@@ -69,12 +70,12 @@ export default function PhotoCarousel({
           style={{ transform: `translateX(-${index * 100}%)` }}
         >
           {photos.map((src, i) => (
-            <img
+            <OptimizedImg
               key={`${src}-${i}`}
               src={src}
               alt={alt}
               className={`w-full h-full shrink-0 ${imgClassName}`}
-              loading={i === 0 ? undefined : "lazy"}
+              loading={i === 0 ? "eager" : "lazy"}
             />
           ))}
         </div>

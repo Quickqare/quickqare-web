@@ -13,18 +13,26 @@ const CartContext = createContext<CartContextValue | null>(null);
 const STORAGE_KEY = "quickqare-cart";
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // The saved cart is read AFTER mount, not during the first render: the page is prerendered
+  // (no localStorage on the server) and hydration must see the same markup. `loaded` stops the
+  // write-back below from overwriting the saved cart with the empty initial state.
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) setItems(JSON.parse(saved));
+    } catch {
+      /* unreadable cart: start empty */
+    }
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  }, [items]);
+  }, [items, loaded]);
 
   const addItem = (item: CartItem) => {
     setItems((current) => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import client from "../api/client";
 import { getSavedLocation, onLocationChanged } from "./location";
 
@@ -32,6 +32,8 @@ export type Service = {
   category?: CategoryObj | string | null;
   subCategory?: { _id: string; name: string } | string | null;
   duration?: number; isActive?: boolean;
+  /** From the API; used for real sitemap lastmod values. */
+  updatedAt?: string;
   isHighlighted?: boolean; highlightOrder?: number;
   // Cake (Celebration) fields
   customization?: ServiceCustomization | null;
@@ -149,41 +151,91 @@ export function groupIntoCategories(services: Service[]): GroupedCategory[] {
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// ─── Service catalog store ────────────────────────────────────────────────────
+// One shared copy of the catalog for the whole app (it used to be fetched again by every page that
+// mounted). It starts from the snapshot the prerendered HTML carries — so the first paint matches the
+// server-rendered markup exactly — and is replaced by live data as soon as the API answers.
+//
+//  * "snapshot": taken at build time. Good enough to render and to add to the cart (it carries
+//    every field the cart and cancellation text need) but may be a few hours old.
+//  * "live": fetched in this browser, location-aware (availableNearby), always preferred.
+export type CatalogScope = "all" | readonly string[]; // "all" or the category slugs the snapshot covers
+
+interface CatalogState { services: Service[]; live: boolean; scope: CatalogScope | null; fetchedAt: number }
+let catalog: CatalogState = { services: [], live: false, scope: null, fetchedAt: 0 };
+const catalogListeners = new Set<() => void>();
+const setCatalog = (next: CatalogState) => { catalog = next; catalogListeners.forEach((fn) => fn()); };
+const CATALOG_TTL_MS = 60_000;
+
+/** Seeds the store from build-time data (server render, and the client before hydration). */
+export function seedCatalog(services: Service[], scope: CatalogScope): void {
+  setCatalog({ services, live: false, scope, fetchedAt: 0 });
+}
+export function __resetCatalogForTests(): void {
+  setCatalog({ services: [], live: false, scope: null, fetchedAt: 0 });
+  inFlight = null;
+}
+
+let inFlight: Promise<void> | null = null;
+function fetchCatalog(): Promise<void> {
+  if (inFlight) return inFlight;
+  const loc = getSavedLocation();
+  const params = new URLSearchParams();
+  params.set("includeInactive", "true");
+  if (loc?.pincode) params.set("pincode", loc.pincode);
+  if (loc?.latitude) params.set("lat", String(loc.latitude));
+  if (loc?.longitude) params.set("lng", String(loc.longitude));
+  inFlight = client.get(`/api/services?${params.toString()}`)
+    .then((res) => {
+      const raw = res.data;
+      const list: Service[] = Array.isArray(raw) ? raw
+        : Array.isArray(raw?.services) ? raw.services
+        : Array.isArray(raw?.data) ? raw.data : [];
+      setCatalog({ services: list, live: true, scope: "all", fetchedAt: Date.now() });
+    })
+    .catch(() => {
+      // Keep whatever we have (snapshot or an earlier live copy); a failed refresh must not blank the page.
+      if (!catalog.live) setCatalog({ ...catalog, fetchedAt: Date.now() });
+    })
+    .finally(() => { inFlight = null; });
+  return inFlight;
+}
+
 // Fetches the service catalog and groups it by category. Shared by the home
 // landing (category cards) and each category page. Refetches whenever the
 // saved location changes (first-run prompt, header picker) so location-scoped
 // fields like `availableNearby` are computed for where the customer actually
-// is — the catalog used to be fetched exactly once per mount, which both
-// missed the first-run prompt resolving and ignored later location changes.
-export function useServices() {
-  const [services, setServices] = useState<Service[]>([]);
-  const [loading, setLoading] = useState(true);
+// is.
+//
+// `cover`: the category slugs this page needs. A page-specific snapshot (e.g. one category's data
+// embedded in its prerendered HTML) is enough to render that page; omit it to require the full catalog.
+export function useServices(cover?: readonly string[]) {
+  const state = useSyncExternalStore(
+    (fn) => { catalogListeners.add(fn); return () => { catalogListeners.delete(fn); }; },
+    () => catalog,
+    () => catalog,
+  );
   useEffect(() => {
     let cancelled = false;
-    const fetchServices = () => {
-      const loc = getSavedLocation();
-      const params = new URLSearchParams();
-      params.set("includeInactive", "true");
-      if (loc?.pincode) params.set("pincode", loc.pincode);
-      if (loc?.latitude) params.set("lat", String(loc.latitude));
-      if (loc?.longitude) params.set("lng", String(loc.longitude));
-      const qs = params.toString();
-      client.get(`/api/services${qs ? `?${qs}` : ""}`)
-        .then((res) => {
-          if (cancelled) return;
-          const raw = res.data;
-          const list: Service[] = Array.isArray(raw) ? raw
-            : Array.isArray(raw?.services) ? raw.services
-            : Array.isArray(raw?.data) ? raw.data : [];
-          setServices(list);
-        })
-        .catch(() => {})
-        .finally(() => { if (!cancelled) setLoading(false); });
+    let idle: number | undefined;
+    if (!catalog.live || Date.now() - catalog.fetchedAt > CATALOG_TTL_MS) {
+      if (catalog.scope !== null && typeof window.requestIdleCallback === "function") {
+        // The page is already showing the build-time catalog: refresh it once the browser is idle (≤3 s) so the
+        // 250 KB response does not compete with the first paint.
+        idle = window.requestIdleCallback(() => { if (!cancelled) fetchCatalog(); }, { timeout: 3000 });
+      } else fetchCatalog();
+    }
+    const unsubscribe = onLocationChanged(() => { fetchCatalog(); });
+    return () => {
+      cancelled = true;
+      if (idle !== undefined) window.cancelIdleCallback?.(idle);
+      unsubscribe();
     };
-    fetchServices();
-    const unsubscribe = onLocationChanged(fetchServices);
-    return () => { cancelled = true; unsubscribe(); };
   }, []);
+  const ready =
+    state.live || state.scope === "all" ||
+    (!!cover && Array.isArray(state.scope) && cover.every((c) => (state.scope as readonly string[]).includes(c)));
+  const services = ready ? state.services : [];
   const categories = useMemo(() => groupIntoCategories(services), [services]);
-  return { services, categories, loading };
+  return { services, categories, loading: !ready };
 }
