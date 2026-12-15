@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import client from "../api/client";
+import { useAppConfig } from "../hooks/useAppConfig";
+import CancelReasonPicker from "../components/CancelReasonPicker";
+import { cancelReasonText } from "../utils/cancelReasons";
 
 // Mirrors the API's own default page size (controllers/booking.controller.js
 // caps `limit` at 50).
@@ -146,9 +149,13 @@ function BookingDetail({
   b: Booking;
   cancelState: CancelState;
   onCancelClick: () => void;
-  onCancelConfirm: () => void;
+  onCancelConfirm: (reason: string) => void;
   onCancelAbort: () => void;
 }) {
+  // Why the customer is cancelling (picked from the admin's list).
+  const { cancellation } = useAppConfig();
+  const [cancelReason, setCancelReason] = useState<string | null>(null);
+  const [cancelDetail, setCancelDetail] = useState("");
   const hasDiscount = (b.discountAmount ?? 0) > 0 || (b.couponDiscountAmount ?? 0) > 0;
   const feesAndTaxes = (b.platformFeeAmount ?? 0) + (b.gstAmount ?? 0);
   const hasFeesAndTaxes = feesAndTaxes > 0;
@@ -342,10 +349,20 @@ function BookingDetail({
                   return "Refund depends on how far in advance you cancel.";
                 })()}
               </p>
+              {/* After arrival the reason is known (the professional is at the door). */}
+              {b.status !== "ARRIVED" && (
+                <CancelReasonPicker
+                  reasons={cancellation.customerReasons}
+                  value={cancelReason}
+                  detail={cancelDetail}
+                  onChange={(value, detail) => { setCancelReason(value); setCancelDetail(detail); }}
+                />
+              )}
               <div className="flex gap-2">
                 <button
-                  onClick={onCancelConfirm}
-                  className="px-4 py-1.5 bg-red-600 text-white text-xs font-semibold rounded-lg hover:bg-red-700 transition"
+                  onClick={() => onCancelConfirm(b.status === "ARRIVED" ? "Customer cancelled after professional arrived" : cancelReasonText(cancelReason!, cancelDetail))}
+                  disabled={b.status !== "ARRIVED" && !cancelReason}
+                  className="px-4 py-1.5 bg-red-600 text-white text-xs font-semibold rounded-lg hover:bg-red-700 transition disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Yes, cancel
                 </button>
@@ -470,10 +487,10 @@ export default function MyBookingsPage() {
     setCancelStates((prev) => ({ ...prev, [id]: state }));
   }
 
-  async function handleCancelConfirm(bookingId: string) {
+  async function handleCancelConfirm(bookingId: string, reason: string) {
     setCancelState(bookingId, "cancelling");
     try {
-      const res = await client.patch(`/api/booking/user/cancel/${bookingId}`);
+      const res = await client.patch(`/api/booking/user/cancel/${bookingId}`, { reason });
       const refund = res.data?.refund ?? { percent: 0, amount: 0, status: "NONE" };
       setCancelState(bookingId, { percent: refund.percent, amount: refund.amount, status: refund.status });
       // Update booking status in list
@@ -582,7 +599,7 @@ export default function MyBookingsPage() {
                     b={b}
                     cancelState={cancelState}
                     onCancelClick={() => setCancelState(b._id, "confirming")}
-                    onCancelConfirm={() => handleCancelConfirm(b._id)}
+                    onCancelConfirm={(reason) => handleCancelConfirm(b._id, reason)}
                     onCancelAbort={() => setCancelState(b._id, null)}
                   />
                 )}

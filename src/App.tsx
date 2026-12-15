@@ -18,6 +18,8 @@ import RatingModal from "./components/RatingModal";
 import CategoryPage from "./pages/CategoryPage";
 import CartPage from "./pages/CartPage";
 import BeautyWomenPreviewPage from "./pages/BeautyWomenPreviewPage";
+import ConsentBanner from "./consent/ConsentBanner";
+import AnalyticsRouteTracker from "./analytics/AnalyticsRouteTracker";
 import client from "./api/client";
 
 // Gate for authenticated routes. A logged-out visitor who reaches one — e.g.
@@ -79,7 +81,12 @@ function AppInner() {
     );
   }
 
-  const requireAuth = (el: ReactNode) => (
+  // Screens with personal data are masked from session recording (Microsoft Clarity).
+  // `contents` keeps the wrapper out of layout.
+  const sensitive = (el: ReactNode) => (
+    <div className="contents" data-clarity-mask="True">{el}</div>
+  );
+  const requireAuth = (el: ReactNode) => sensitive(
     <RequireAuth onLoginClick={openLogin}>{el}</RequireAuth>
   );
 
@@ -103,8 +110,8 @@ function AppInner() {
           <Route path="/refund-policy" element={<PolicyPage />} />
           <Route path="/anti-discrimination-policy" element={<PolicyPage />} />
           <Route path="/contact-us" element={<ContactUsPage />} />
-          <Route path="/delete-account" element={<DeleteAccountPage onLoginClick={openLogin} />} />
-          <Route path="/register-professional" element={<RegisterProfessionalPage />} />
+          <Route path="/delete-account" element={sensitive(<DeleteAccountPage onLoginClick={openLogin} />)} />
+          <Route path="/register-professional" element={sensitive(<RegisterProfessionalPage />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
@@ -112,6 +119,9 @@ function AppInner() {
       {/* Rendered once here (not per-page) so every route gets a footer —
           previously it lived only inline inside HomePage. */}
       <Footer />
+
+      <AnalyticsRouteTracker />
+      <ConsentBanner />
 
       {showLogin && <LoginModal onClose={() => { setShowLogin(false); checkPendingRating(); }} />}
 

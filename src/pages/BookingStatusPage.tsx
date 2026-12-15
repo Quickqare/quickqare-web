@@ -5,6 +5,9 @@ import client from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import { localDateISOPlusDays } from "../lib/date";
 import { formatClockTime, isFreeCancelActive } from "../utils/cancellationPolicyText";
+import { useAppConfig } from "../hooks/useAppConfig";
+import CancelReasonPicker from "../components/CancelReasonPicker";
+import { cancelReasonText } from "../utils/cancelReasons";
 
 const SOCKET_URL = ((import.meta as any).env.VITE_API_BASE_URL || "")
   .replace(/\/api\/?$/, "") || window.location.origin;
@@ -35,6 +38,8 @@ type Booking = {
   cancelledBy?: string;
   cancelReason?: string;
   refundAmount?: number;
+  // Credits taken instead of a cash refund when cancelling late.
+  refundCredits?: { amount: number } | null;
   refundStatus?: string;
   payment?: { status: string };
   rescheduleReason?: string;
@@ -99,6 +104,17 @@ export default function BookingStatusPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [cancelState, setCancelState] = useState<"idle" | "confirming" | "cancelling">("idle");
+  // Why the customer is cancelling (picked from the admin's list).
+  const [cancelReason, setCancelReason] = useState<string | null>(null);
+  const [cancelDetail, setCancelDetail] = useState("");
+  // A late cancel can be taken as credits instead of cash (when the admin
+  // offers a bonus): what the server says each would give, and which is picked.
+  const [cancelChoice, setCancelChoice] = useState<{
+    cash: { amount: number; percent: number };
+    credits: { amount: number; percent: number };
+  } | null>(null);
+  const [refundAsCredits, setRefundAsCredits] = useState(false);
+  const { cancellation } = useAppConfig();
   const [showEstimate, setShowEstimate] = useState(false);
   const [estimateAction, setEstimateAction] = useState<"approving" | "rejecting" | "paying" | null>(null);
   // Fee-inclusive estimate detail (payable total + paymentStatus), loaded from
@@ -161,6 +177,7 @@ export default function BookingStatusPage() {
         ...(data.cancelledBy ? { cancelledBy: data.cancelledBy } : {}),
         ...(data.cancelReason ? { cancelReason: data.cancelReason } : {}),
         ...(data.refundAmount != null ? { refundAmount: data.refundAmount } : {}),
+        ...(data.refundCredits?.amount ? { refundCredits: { amount: data.refundCredits.amount } } : {}),
       } : prev);
       // Refetch when a partner is assigned to get full partner info (including selfie)
       // and on CANCELLED to get accurate refund details from DB.
@@ -263,14 +280,35 @@ export default function BookingStatusPage() {
     }
   };
 
-  const handleCancel = async () => {
+  const openCancel = () => {
+    setCancelReason(null);
+    setCancelDetail("");
+    setCancelChoice(null);
+    setRefundAsCredits(false);
+    setCancelState("confirming");
+    // The choice appears once the server has worked it out; if the lookup
+    // fails the customer simply gets the usual cash refund.
+    client
+      .get(`/api/booking/user/cancel-quote/${bookingId}`)
+      .then((res) => {
+        const q = res.data;
+        if (q?.credits && q?.cash) setCancelChoice({ cash: q.cash, credits: q.credits });
+      })
+      .catch(() => {});
+  };
+
+  const handleCancel = async (reason?: string, refundAs?: "credits") => {
     setCancelState("cancelling");
     try {
-      const res = await client.patch(`/api/booking/user/cancel/${bookingId}`);
+      const res = await client.patch(
+        `/api/booking/user/cancel/${bookingId}`,
+        reason ? (refundAs ? { reason, refundAs } : { reason }) : undefined
+      );
       const refund = res.data?.refund ?? { amount: 0, status: "NONE" };
       setBooking((prev) => prev ? {
         ...prev, status: "CANCELLED", cancelledBy: "user",
         refundAmount: refund.amount, refundStatus: refund.status,
+        ...(refund.credits?.amount ? { refundCredits: { amount: refund.credits.amount } } : {}),
       } : prev);
       setCancelState("idle");
     } catch (e: any) {
@@ -381,7 +419,7 @@ export default function BookingStatusPage() {
   // full refund. Distinct messaging from the normal time-based cancel.
   const handleCancelReschedule = async () => {
     if (!window.confirm("Since we couldn't complete your booking, you'll receive a full refund. Cancel instead of rescheduling?")) return;
-    await handleCancel();
+    await handleCancel("Customer cancelled instead of rescheduling");
   };
   const serviceName = booking.services?.length
     ? (booking.services.length === 1 ? booking.services[0].name : `${booking.services[0].name} +${booking.services.length - 1} more`)
@@ -569,7 +607,11 @@ export default function BookingStatusPage() {
           ) : (
             <p className="font-semibold text-red-600 mb-1">Booking Cancelled</p>
           )}
-          {booking.refundAmount != null && booking.refundAmount > 0 ? (
+          {booking.refundCredits?.amount ? (
+            <p className="text-sm text-green-600 mt-1">
+              ₹{booking.refundCredits.amount.toLocaleString("en-IN")} in QuickQare credits has been added to your wallet.
+            </p>
+          ) : booking.refundAmount != null && booking.refundAmount > 0 ? (
             <p className="text-sm text-green-600 mt-1">
               Refund of ₹{booking.refundAmount.toLocaleString("en-IN")} — {booking.refundStatus?.toLowerCase() ?? "pending"}
             </p>
@@ -674,7 +716,7 @@ export default function BookingStatusPage() {
         {isCancellable && (
           <div>
             {cancelState === "idle" && (
-              <button onClick={() => setCancelState("confirming")} className="w-full text-sm text-red-500 hover:text-red-700 font-medium py-2 transition">
+              <button onClick={openCancel} className="w-full text-sm text-red-500 hover:text-red-700 font-medium py-2 transition">
                 Cancel Booking
               </button>
             )}
@@ -726,8 +768,46 @@ export default function BookingStatusPage() {
                     return "Refund depends on how far ahead you cancel.";
                   })()}
                 </p>
+                {cancelChoice && booking.status !== "ARRIVED" && (
+                  <div className="mb-3">
+                    <p className="text-xs font-semibold text-ink mb-1.5">How would you like your refund?</p>
+                    {[
+                      {
+                        credits: false,
+                        title: cancelChoice.cash.amount > 0 ? `Refund ₹${cancelChoice.cash.amount} to your payment method` : "No cash refund",
+                        hint: "Back to the way you paid",
+                      },
+                      {
+                        credits: true,
+                        title: `Get ₹${cancelChoice.credits.amount} in QuickQare credits`,
+                        hint: `₹${Math.max(cancelChoice.credits.amount - cancelChoice.cash.amount, 0)} more than the cash refund, for your next booking`,
+                      },
+                    ].map((o) => (
+                      <label key={String(o.credits)} className={`flex items-start gap-2 border rounded-lg px-3 py-2 mb-1.5 cursor-pointer ${refundAsCredits === o.credits ? "border-primary bg-primary/5" : "border-border"}`}>
+                        <input type="radio" name="refund-as" className="mt-0.5" checked={refundAsCredits === o.credits} onChange={() => setRefundAsCredits(o.credits)} />
+                        <span>
+                          <span className="block text-xs font-semibold text-ink">{o.title}</span>
+                          <span className="block text-[11px] text-muted">{o.hint}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {/* After arrival the reason is known (the professional is at the door). */}
+                {booking.status !== "ARRIVED" && (
+                  <CancelReasonPicker
+                    reasons={cancellation.customerReasons}
+                    value={cancelReason}
+                    detail={cancelDetail}
+                    onChange={(value, detail) => { setCancelReason(value); setCancelDetail(detail); }}
+                  />
+                )}
                 <div className="flex gap-2">
-                  <button onClick={booking.status === "ARRIVED" ? handleCancelArrived : handleCancel} className="px-4 py-2 bg-red-600 text-white text-xs font-bold rounded-lg hover:bg-red-700 transition">
+                  <button
+                    onClick={booking.status === "ARRIVED" ? handleCancelArrived : () => handleCancel(cancelReasonText(cancelReason!, cancelDetail), cancelChoice && refundAsCredits ? "credits" : undefined)}
+                    disabled={booking.status !== "ARRIVED" && !cancelReason}
+                    className="px-4 py-2 bg-red-600 text-white text-xs font-bold rounded-lg hover:bg-red-700 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
                     Yes, cancel
                   </button>
                   <button onClick={() => setCancelState("idle")} className="px-4 py-2 border border-border text-xs font-bold rounded-lg hover:border-ink transition">

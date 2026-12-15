@@ -6,6 +6,20 @@ import react from "@vitejs/plugin-react";
 // api.razorpay.com. Payments break if these aren't allow-listed.
 const RAZORPAY = ["https://checkout.razorpay.com", "https://*.razorpay.com"];
 
+// Measurement (Phase 2B). Only added to the policy when the build has
+// VITE_ANALYTICS_ENABLED=true, so a default build keeps the tighter policy.
+// GTM loads from googletagmanager.com; GA4 and Microsoft Clarity are GTM tags
+// that load/beacon to the hosts below. Clarity also runs a blob: web worker.
+// Keep in sync with public/_headers and the nginx CSP (see docs/analytics-phase-2b.md).
+const ANALYTICS_SCRIPT = ["https://www.googletagmanager.com", "https://www.clarity.ms", "https://scripts.clarity.ms"];
+const ANALYTICS_CONNECT = [
+  "https://*.googletagmanager.com",
+  "https://*.google-analytics.com",
+  "https://*.analytics.google.com",
+  "https://*.clarity.ms",
+  "https://c.bing.com",
+];
+
 // No MSG91 host is allow-listed on purpose: login OTP goes through our own API
 // (/api/auth/send-otp, /api/auth/verify-otp), not from the browser to MSG91.
 // Calling MSG91 directly cannot work from a page — its endpoint answers with a
@@ -25,7 +39,7 @@ const RAZORPAY = ["https://checkout.razorpay.com", "https://*.razorpay.com"];
  * that `script-src 'self'` would kill. Exercise the real policy with
  * `npm run build && npm run preview`.
  */
-function cspPlugin(apiBaseUrl: string): Plugin {
+function cspPlugin(apiBaseUrl: string, analytics: boolean): Plugin {
   // In production VITE_API_BASE_URL points at the API domain and Socket.IO
   // upgrades to a WebSocket on the same host. Reduce it to a bare origin: a CSP
   // source carrying a path ("https://api.quickqare.in/api") only matches that
@@ -40,7 +54,7 @@ function cspPlugin(apiBaseUrl: string): Plugin {
     /* relative base — same-origin */
   }
 
-  const connectSrc = ["'self'", ...RAZORPAY];
+  const connectSrc = ["'self'", ...RAZORPAY, ...(analytics ? ANALYTICS_CONNECT : [])];
   if (apiOrigin) {
     connectSrc.push(apiOrigin, apiOrigin.replace(/^http/, "ws"));
   }
@@ -48,7 +62,7 @@ function cspPlugin(apiBaseUrl: string): Plugin {
   const policy = Object.entries({
     "default-src": ["'self'"],
     // The Vite build emits no inline <script>; Razorpay is the only third party.
-    "script-src": ["'self'", ...RAZORPAY],
+    "script-src": ["'self'", ...RAZORPAY, ...(analytics ? ANALYTICS_SCRIPT : [])],
     // Razorpay injects <style> blocks for its checkout overlay. (React's style
     // prop goes through the CSSOM, which CSP doesn't govern.)
     "style-src": ["'self'", "'unsafe-inline'"],
@@ -59,6 +73,7 @@ function cspPlugin(apiBaseUrl: string): Plugin {
     "font-src": ["'self'", "data:"],
     "connect-src": connectSrc,
     "frame-src": RAZORPAY,
+    ...(analytics ? { "worker-src": ["'self'", "blob:"] } : {}),
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],
@@ -87,7 +102,7 @@ function cspPlugin(apiBaseUrl: string): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   return {
-    plugins: [react(), cspPlugin(env.VITE_API_BASE_URL || "")],
+    plugins: [react(), cspPlugin(env.VITE_API_BASE_URL || "", env.VITE_ANALYTICS_ENABLED === "true")],
     server: {
       port: 5174,
       proxy: {

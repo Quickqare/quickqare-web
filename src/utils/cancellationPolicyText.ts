@@ -85,6 +85,9 @@ export function getLeadTimeLine(minLeadDays?: number | null): string | null {
   return `Cakes are baked to order, so orders must be placed at least ${n} day${n === 1 ? "" : "s"} before delivery.`;
 }
 
+// Mirrors GRACE_MAX_SHARE_OF_LEAD in the backend's cancellationGrace.service.js.
+const GRACE_MAX_SHARE_OF_LEAD = 0.25;
+
 export type CancellationGrace = {
   allBookingsWindowMinutes?: number;
   windowMinutes?: number;
@@ -96,6 +99,8 @@ export type CancellationGrace = {
 export type FreeCancelLimit = {
   freeCancelLimit?: number;
   freeCancelLimitDays?: number;
+  /** Admin rule: the window also closes once a professional is assigned. */
+  freeCancelEndsOnAssign?: boolean;
 } | null | undefined;
 
 export const windowWord = (minutes: number) =>
@@ -201,7 +206,9 @@ const NO_FREE_CANCEL_STATUSES = ["ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELL
 type GraceBooking = {
   status?: string;
   freeCancelUntil?: string | Date | null;
+  scheduledStartAt?: string | Date | null;
   freeCancelEndsOnPartnerDeparture?: boolean;
+  freeCancelEndsOnPartnerAssigned?: boolean;
   payment?: { status?: string } | null;
 } | null | undefined;
 
@@ -210,9 +217,17 @@ export function isFreeCancelActive(booking: GraceBooking, now = Date.now()): boo
   if (!booking?.freeCancelUntil || booking.payment?.status !== "PAID") return false;
   if (NO_FREE_CANCEL_STATUSES.includes(String(booking.status))) return false;
   if (now > new Date(booking.freeCancelUntil).getTime()) return false;
+  const startMs = booking.scheduledStartAt ? new Date(booking.scheduledStartAt).getTime() : NaN;
+  if (Number.isFinite(startMs) && now >= startMs) return false;
   if (
     booking.freeCancelEndsOnPartnerDeparture &&
     PARTNER_DEPARTED_STATUSES.includes(String(booking.status))
+  ) {
+    return false;
+  }
+  if (
+    booking.freeCancelEndsOnPartnerAssigned &&
+    ["ASSIGNED", "CONFIRMED", "PARTNER_ACCEPTED", ...PARTNER_DEPARTED_STATUSES].includes(String(booking.status))
   ) {
     return false;
   }
@@ -246,4 +261,133 @@ export function getCancellationPolicyLines(service?: {
   }
   const graceLine = getGraceLine(service?.cancellationGrace, limit);
   return graceLine ? [...lines, graceLine] : lines;
+}
+
+/* ── Refund schedule for checkout ───────────────────────────────────────────
+ * What cancelling THIS booking would pay back, as clock times and rupees.
+ * Mirrors the backend: mergeCancellationTiers + calculateRefund
+ * (booking.controller.js) and computeFreeCancelFields
+ * (services/cancellationGrace.service.js).
+ */
+type RefundService = {
+  cancellationTiers?: BeforeServiceTier[] | null;
+  cancellationGrace?: CancellationGrace | null;
+};
+
+export type RefundSchedule = {
+  /** In time order: cancel before `until` and `amount` comes back. */
+  steps: { until: Date; percent: number; amount: number }[];
+  /** True when the full-refund deadline comes from the after-booking window. */
+  freeFromGrace: boolean;
+  endsWhenPartnerSetsOff: boolean;
+};
+
+export function getRefundSchedule(
+  services: RefundService[],
+  slotStart: Date,
+  total: number,
+  now = Date.now()
+): RefundSchedule | null {
+  const slot = slotStart.getTime();
+  if (!services.length || !Number.isFinite(slot) || !(total > 0)) return null;
+
+  // Several services: the most generous percentage at each threshold.
+  const byHours = new Map<number, number>();
+  for (const service of services) {
+    for (const t of service.cancellationTiers || []) {
+      const hours = Number(t.minHoursBefore);
+      byHours.set(hours, Math.max(byHours.get(hours) ?? 0, Number(t.refundPercent)));
+    }
+  }
+  if (!byHours.size) {
+    for (const t of DEFAULT_BEFORE_SERVICE_TIERS) byHours.set(t.minHoursBefore, t.refundPercent);
+  }
+  // The server always applies a 0-hour floor.
+  if (![...byHours.keys()].some((h) => h <= 0)) {
+    byHours.set(0, DEFAULT_BEFORE_SERVICE_TIERS[DEFAULT_BEFORE_SERVICE_TIERS.length - 1].refundPercent);
+  }
+  const tierSteps = [...byHours.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([hours, percent]) => ({ until: slot - hours * 36e5, percent }))
+    .filter((s) => s.until > now);
+
+  let freeUntil = Math.max(0, ...tierSteps.filter((s) => s.percent >= 100).map((s) => s.until));
+
+  const grace = mergeCancellationGrace(services.map((s) => s.cancellationGrace));
+  const { everyBooking, lastMinute, threshold } = resolveGrace(grace);
+  const minutes = lastMinute > 0 && (slot - now) / 36e5 < threshold ? lastMinute : everyBooking;
+  // Mirrors the backend: the window is at most a quarter of the notice given,
+  // and a slot that is already due gets no window.
+  const graceRaw = minutes > 0 ? Math.min(now + minutes * 60000, now + (slot - now) * GRACE_MAX_SHARE_OF_LEAD) : 0;
+  const graceEnd = graceRaw > now ? graceRaw : 0;
+  const freeFromGrace = graceEnd > freeUntil;
+  if (freeFromGrace) freeUntil = graceEnd;
+
+  const raw = [
+    ...(freeUntil ? [{ until: freeUntil, percent: 100 }] : []),
+    ...tierSteps.filter((s) => s.percent < 100 && s.until > freeUntil),
+  ];
+  const steps = raw
+    // Neighbouring steps that pay the same are one step.
+    .filter((s, i) => raw[i + 1]?.percent !== s.percent)
+    .map((s) => ({
+      until: new Date(s.until),
+      percent: s.percent,
+      amount: Math.round((total * s.percent) / 100),
+    }));
+  if (!steps.length) return null;
+
+  return {
+    steps,
+    freeFromGrace,
+    endsWhenPartnerSetsOff: grace?.endsWhenPartnerOnTheWay !== false,
+  };
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "4:00 PM today" / "Fri, 11 Dec, 2:00 PM" */
+export function formatDeadline(value: Date, now = Date.now()): string {
+  const time = formatClockTime(value);
+  if (value.toDateString() === new Date(now).toDateString()) return `${time} today`;
+  return `${WEEKDAYS[value.getDay()]}, ${value.getDate()} ${MONTHS[value.getMonth()]}, ${time}`;
+}
+
+/** The words on the checkout card: headline, table, small print. */
+export function describeRefundSchedule(
+  schedule: RefundSchedule,
+  limit?: FreeCancelLimit,
+  now = Date.now()
+) {
+  const [first] = schedule.steps;
+  const free = first.percent >= 100;
+  const headline = free
+    ? `Free cancellation until ${formatDeadline(first.until, now)}`
+    : first.amount > 0
+    ? `Cancel before ${formatDeadline(first.until, now)} to get ₹${first.amount} back`
+    : "No refund if you cancel this booking";
+
+  const rows = schedule.steps.map((s) => ({
+    when: `Before ${formatDeadline(s.until, now)}`,
+    back: s.percent >= 100 ? `₹${s.amount} (full)` : s.amount > 0 ? `₹${s.amount}` : "No refund",
+  }));
+  rows.push({ when: "Later, or once our professional arrives", back: "No refund" });
+
+  const notes: string[] = [];
+  if (schedule.freeFromGrace) {
+    if (limit?.freeCancelEndsOnAssign) {
+      notes.push("Free cancellation ends as soon as a professional is assigned, or if they set off.");
+    } else if (schedule.endsWhenPartnerSetsOff) {
+      notes.push("Free cancellation ends sooner if your professional sets off.");
+    }
+    const max = Number(limit?.freeCancelLimit) || 0;
+    if (max > 0) {
+      const days = Number(limit?.freeCancelLimitDays) || 30;
+      notes.push(
+        `The after-booking free window isn't given once you've used it ${max} time${max === 1 ? "" : "s"} in ${days} days.`
+      );
+    }
+  }
+  return { headline, rows, notes };
 }

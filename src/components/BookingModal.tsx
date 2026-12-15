@@ -8,10 +8,9 @@ import { getCartItemTotal, getMehendiPricingKey } from "../utils/mehendiPricing"
 import { blendTaxPercent, parseServiceTaxRates, type ServiceTaxRates } from "../utils/taxPricing";
 import {
   getCancellationPolicyLines,
-  getFreeCancelBadge,
-  getGraceLine,
+  describeRefundSchedule,
   getLeadTimeLine,
-  mergeCancellationGrace,
+  getRefundSchedule,
 } from "../utils/cancellationPolicyText";
 
 export type CakeOptions = {
@@ -161,6 +160,9 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
 
   const [availableSlotTimes, setAvailableSlotTimes] = useState<string[] | null>(null); // null = loading/unknown
   const [slotsLoading, setSlotsLoading] = useState(false);
+  // Why a multi-service cart got no slots, when the server can tell.
+  const [unavailableServices, setUnavailableServices] = useState<{ serviceId: string; name: string }[]>([]);
+  const [cannotCombine, setCannotCombine] = useState(false);
 
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number } | null>(null);
@@ -178,6 +180,11 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
 
   const basePrice = items.reduce((sum, item) => sum + getCartItemTotal(item, items), 0);
   const serviceIds = items.map((i) => i.serviceId).filter(Boolean);
+  // What each service costs, so a coupon limited to some services is worked out
+  // on those only (the server does the same when it prices the booking).
+  const couponLines = items
+    .map((item) => ({ serviceId: String(item.serviceId || ""), amount: getCartItemTotal(item, items) }))
+    .filter((line) => line.serviceId && line.amount > 0);
   const firstItem = items[0];
 
   // Each service has its own GST rate (admin: Services → Fees & GST) and the
@@ -227,6 +234,21 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
       .finally(() => setAddressesLoading(false));
   }, [isLoggedIn]);
 
+  // Takes the services nobody can do out of this booking; the changed cart then
+  // loads its own slots.
+  const removeUnavailableServices = () => {
+    const ids = new Set(unavailableServices.map((s) => s.serviceId));
+    setItems((prev) => prev.filter((it) => !ids.has(it.serviceId)));
+    setUnavailableServices([]);
+    // The coupon was priced against the old subtotal (see updateHands).
+    if (appliedCoupon) {
+      setAppliedCoupon(null);
+      setCouponError("Coupon cleared — re-apply it for the updated total.");
+    }
+    setAvailableCoupons([]);
+    setShowCoupons(false);
+  };
+
   // Fetch available slots — only when we have a valid 6-digit pincode
   const fetchSlots = useCallback(async (forDate: string, forPincode: string) => {
     if (!forPincode || forPincode.length !== 6) {
@@ -235,6 +257,8 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
     }
     setSlotsLoading(true);
     setNotServiceable(false);
+    setUnavailableServices([]);
+    setCannotCombine(false);
     try {
       const res = await client.post("/api/booking/available-slots", {
         date: forDate,
@@ -247,6 +271,8 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
       });
       const slots: any[] = Array.isArray(res.data?.slots) ? res.data.slots : [];
       setAvailableSlotTimes(slots.map((s) => String(s?.time || s || "").trim()).filter(Boolean));
+      setUnavailableServices(Array.isArray(res.data?.unavailableServices) ? res.data.unavailableServices : []);
+      setCannotCombine(Boolean(res.data?.cannotCombine));
     } catch (err: any) {
       if (err?.response?.status === 403) {
         setNotServiceable(true);
@@ -353,15 +379,21 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
 
   const { pricing, emergency, cancellation } = useAppConfig();
 
-  // Free-cancel window this booking would get (backend createGraceCollector):
-  // the cart's most generous one, the last-minute length when the chosen slot
-  // starts soon.
-  const cartGrace = mergeCancellationGrace(items.map((i) => i.cancellationGrace));
-  const slotLeadHours = date && time
-    ? (new Date(`${date}T${time}:00`).getTime() - Date.now()) / 36e5
-    : null;
-  const freeCancelBadge = getFreeCancelBadge(cartGrace, slotLeadHours);
-  const freeCancelLine = getGraceLine(cartGrace, cancellation);
+  // The live catalogue: each service's refund tiers and free-cancel window,
+  // which cart items don't reliably carry.
+  const [catalogue, setCatalogue] = useState<any[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    client
+      .get("/api/services?includeInactive=true")
+      .then((res) => {
+        if (!cancelled && Array.isArray(res.data?.services)) setCatalogue(res.data.services);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const discount = appliedCoupon?.discount ?? 0;
   const taxableAmount = Math.max(basePrice - discount, 0);
   const platformFeeAmount = Math.round(
@@ -381,6 +413,15 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
   );
   const totalPayable = taxableAmount + platformFeeAmount + gstAmount;
 
+  const refundSchedule = date && time
+    ? getRefundSchedule(
+        catalogue.filter((s) => serviceIds.includes(String(s?._id))),
+        new Date(`${date}T${time}:00`),
+        totalPayable
+      )
+    : null;
+  const refundText = refundSchedule ? describeRefundSchedule(refundSchedule, cancellation) : null;
+
   // `rawCode` lets a caller apply a code it has in hand rather than waiting for
   // the couponInput state to flush — see applyFromList.
   const applyCoupon = async (rawCode?: string) => {
@@ -393,6 +434,7 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
         code,
         amount: basePrice,
         serviceIds,
+        lines: couponLines,
       });
       if (res.data?.success) {
         setAppliedCoupon({ code, discount: res.data.discount });
@@ -419,7 +461,12 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
     setShowCoupons(true);
     setCouponsLoading(true);
     try {
-      const res = await client.get(`/api/coupons/available?amount=${basePrice}&serviceIds=${serviceIds.join(",")}`);
+      // includeLocked: coupons the cart is a little short of come back too,
+      // shown greyed out with how much more to add.
+      const lines = encodeURIComponent(couponLines.map((l) => `${l.serviceId}:${l.amount}`).join(","));
+      const res = await client.get(
+        `/api/coupons/available?amount=${basePrice}&serviceIds=${serviceIds.join(",")}&lines=${lines}&includeLocked=1`
+      );
       setAvailableCoupons(Array.isArray(res.data?.coupons) ? res.data.coupons : []);
     } catch { } finally { setCouponsLoading(false); }
   };
@@ -545,7 +592,7 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
+    <div data-clarity-mask="True" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
       <div className="card w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
 
         {/* Header */}
@@ -712,7 +759,29 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
                 })}
               </div>
               {availableSlotTimes !== null && availableSlotTimes.length === 0 && (
-                <p className="text-xs text-red-500 mt-2">No slots available for this date. Try another date.</p>
+                unavailableServices.length > 0 ? (
+                  <div className="mt-2 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5">
+                    <p className="text-sm font-semibold text-red-700">
+                      {unavailableServices.map((s) => s.name).join(", ")} not available on this date
+                    </p>
+                    <p className="text-xs text-red-500 mt-0.5">
+                      Remove it to book your other services, or choose another date.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={removeUnavailableServices}
+                      className="mt-2 text-xs font-semibold text-primary border border-primary rounded-lg px-3 py-1.5 hover:bg-primary hover:text-white transition"
+                    >
+                      Remove and show slots
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-red-500 mt-2">
+                    {cannotCombine
+                      ? "These services can't be done in one visit. Please book them separately."
+                      : "No slots available for this date. Try another date."}
+                  </p>
+                )
               )}
               {pincode.length !== 6 && (
                 <p className="text-xs text-muted mt-2 flex items-center gap-1.5">
@@ -914,21 +983,27 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
                         <div className="h-8 bg-gray-100 rounded-lg animate-pulse" />
                       ) : availableCoupons.length === 0 ? (
                         <p className="text-xs text-muted py-1">No coupons available for this service.</p>
-                      ) : availableCoupons.map((c) => (
-                        <div key={c._id || c.code} className="flex items-center justify-between bg-gray-50 border border-border rounded-xl px-3 py-2.5">
+                      ) : availableCoupons.map((c) => {
+                        // An older server never says; absent means usable.
+                        const locked = c.eligible === false;
+                        return (
+                        <div key={c._id || c.code} className={`flex items-center justify-between bg-gray-50 border border-border rounded-xl px-3 py-2.5 ${locked ? "opacity-60" : ""}`}>
                           <div>
                             <p className="text-xs font-bold text-ink tracking-wide">{c.code}</p>
                             <p className="text-xs text-muted">{c.displayText}</p>
                             {c.minOrder > 0 && <p className="text-xs text-muted">Min order ₹{c.minOrder}</p>}
+                            {locked && <p className="text-xs font-semibold text-ink">Add ₹{Math.ceil(Number(c.shortBy) || 0)} more to use this coupon</p>}
                           </div>
                           <button
                             onClick={() => applyFromList(c.code)}
-                            className="ml-3 shrink-0 text-xs font-semibold text-primary border border-primary rounded-lg px-3 py-1.5 hover:bg-primary hover:text-white transition"
+                            disabled={locked}
+                            className="ml-3 shrink-0 text-xs font-semibold text-primary border border-primary rounded-lg px-3 py-1.5 hover:bg-primary hover:text-white transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-primary"
                           >
                             Apply
                           </button>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -959,14 +1034,43 @@ export default function BookingModal({ cart, onClose, onSuccess }: Props) {
               </div>
             </div>
 
-            {/* Free-cancel window — shown before paying so the customer knows
-                they can change their mind (admin: Services → Cancellation policy). */}
-            {freeCancelBadge && (
+            {/* Shown before paying so the customer knows until when they can
+                change their mind (admin: Services → Cancellation policy). */}
+            {refundText && (
               <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3">
-                <p className="text-sm font-bold text-emerald-800">✅ {freeCancelBadge}</p>
-                {freeCancelLine && (
-                  <p className="text-xs text-emerald-700 leading-relaxed mt-1">{freeCancelLine}</p>
-                )}
+                <p className="text-sm font-bold text-emerald-800">{refundText.headline}</p>
+                <details className="mt-2">
+                  <summary className="text-xs font-bold text-emerald-700 cursor-pointer">
+                    View refund details
+                  </summary>
+                  <table className="w-full text-xs text-emerald-900 mt-2">
+                    <thead>
+                      <tr className="text-emerald-700">
+                        <th className="text-left font-bold py-1">If you cancel</th>
+                        <th className="text-right font-bold py-1">You get back</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {refundText.rows.map((row) => (
+                        <tr key={row.when}>
+                          <td className="py-1 pr-3">{row.when}</td>
+                          <td className="py-1 text-right font-semibold whitespace-nowrap">{row.back}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {refundText.notes.map((note) => (
+                    <p key={note} className="text-[11px] text-emerald-700 mt-1.5">{note}</p>
+                  ))}
+                  <a
+                    href="/refund-policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block text-xs font-bold text-emerald-700 underline mt-2"
+                  >
+                    Read full cancellation policy →
+                  </a>
+                </details>
               </div>
             )}
 

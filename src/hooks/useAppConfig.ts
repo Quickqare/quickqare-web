@@ -44,7 +44,7 @@ export type AppConfig = {
   referral: { isEnabled: boolean; referrerRewardAmount: number; newUserDiscountAmount: number };
   pricing: { taxPercent: number; platformFeePercent: number; platformFeeFlatInr: number };
   // Free-cancel abuse limit (freeCancelLimit 0 = none)
-  cancellation: { freeCancelLimit: number; freeCancelLimitDays: number };
+  cancellation: { freeCancelLimit: number; freeCancelLimitDays: number; freeCancelEndsOnAssign?: boolean; customerReasons?: string[] };
   homeTheme: HomeTheme;
   socialLinks: SocialLinks;
   contactInfo: ContactInfo;

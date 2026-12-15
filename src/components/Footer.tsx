@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { useAppConfig, SocialLinks } from "../hooks/useAppConfig";
 import { safeExternalUrl } from "../lib/safeUrl";
+import { isAnalyticsEnabled } from "../analytics/config";
+import { openConsentPreferences } from "../consent/consent";
 
 // ─── Social icons ───────────────────────────────────────────────────────────────
 const WhatsAppIcon = ({ size = 18, color = "#0A0A0A" }: { size?: number; color?: string }) => (
@@ -82,6 +84,11 @@ export default function Footer() {
               <li><Link to="/privacy-policy" className={LINK_CLASS}>Privacy Policy</Link></li>
               <li><Link to="/refund-policy" className={LINK_CLASS}>Refund Policy</Link></li>
               <li><Link to="/anti-discrimination-policy" className={LINK_CLASS}>Anti-discrimination Policy</Link></li>
+              {isAnalyticsEnabled() && (
+                <li>
+                  <button type="button" onClick={openConsentPreferences} className={LINK_CLASS}>Cookie settings</button>
+                </li>
+              )}
             </ul>
           </div>
 
